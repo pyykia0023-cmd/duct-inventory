@@ -1,0 +1,3652 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ダクト材 在庫管理</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#0f1117; --surface:#1a1d27; --surface2:#232635; --border:#2e3348;
+  --accent:#f97316; --accent2:#fb923c;
+  --text:#e8eaf0; --text2:#8b90a8;
+  --green:#22c55e; --yellow:#eab308; --red:#ef4444;
+  --mono:'Share Tech Mono',monospace; --sans:'Noto Sans JP',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;padding-bottom:80px;}
+
+/* ── Header ── */
+header{background:var(--surface);border-bottom:2px solid var(--accent);padding:14px 18px;position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:10px;}
+.logo{width:34px;height:34px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;}
+header h1{font-size:17px;font-weight:900;letter-spacing:.05em;}
+header .sub{font-size:10px;color:var(--text2);font-family:var(--mono);}
+
+/* ── Tabs ── */
+.tabs{display:flex;background:var(--surface);border-bottom:1px solid var(--border);overflow-x:auto;}
+.tab{flex:1;min-width:72px;padding:13px 6px;font-size:12px;font-weight:700;color:var(--text2);background:none;border:none;cursor:pointer;text-align:center;border-bottom:3px solid transparent;transition:all .2s;white-space:nowrap;}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.view{display:none;} .view.active{display:block;}
+
+/* ── Common ── */
+.toolbar{padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.search-box{flex:1;min-width:150px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;-webkit-appearance:none;}
+.search-box:focus{border-color:var(--accent);}
+.btn{padding:10px 14px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;border:none;transition:all .15s;}
+.btn-primary{background:var(--accent);color:#fff;} .btn-primary:active{background:var(--accent2);transform:scale(.97);}
+.btn-ghost{background:var(--surface2);color:var(--text2);border:1px solid var(--border);}
+
+/* ── Group chips ── */
+.group-scroll{display:flex;gap:7px;padding:0 14px 10px;overflow-x:auto;}
+.group-chip{flex-shrink:0;padding:5px 13px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid var(--border);background:var(--surface2);color:var(--text2);cursor:pointer;white-space:nowrap;transition:all .15s;}
+.group-chip.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+
+/* ── Group header ── */
+.group-header{padding:10px 14px 5px;display:flex;align-items:center;gap:7px;}
+.group-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+.group-label{font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);}
+.group-count{font-size:10px;color:var(--text2);font-family:var(--mono);margin-left:auto;}
+
+/* ── Cards ── */
+.card-grid{padding:0 12px;display:flex;flex-direction:column;gap:7px;margin-bottom:10px;}
+.item-card{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:13px 14px;display:flex;align-items:center;gap:11px;cursor:pointer;transition:border-color .15s;}
+.item-card:active{border-color:var(--accent);}
+.item-icon{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;}
+.item-info{flex:1;min-width:0;}
+.item-name{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.item-meta{font-size:10px;color:var(--text2);margin-top:2px;font-family:var(--mono);}
+.item-right{text-align:right;flex-shrink:0;}
+.qty{font-size:21px;font-weight:900;font-family:var(--mono);}
+.qty-unit{font-size:10px;color:var(--text2);margin-left:2px;}
+.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;}
+.status-label{font-size:10px;font-family:var(--mono);}
+.alert-bar{margin:7px 14px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);border-radius:9px;padding:9px 13px;font-size:11px;color:var(--red);display:flex;align-items:center;gap:7px;}
+
+/* ── Form ── */
+.form-card{margin:14px;background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:18px;}
+.form-card h2{font-size:14px;font-weight:900;margin-bottom:14px;color:var(--accent);letter-spacing:.05em;}
+.field{margin-bottom:13px;}
+.field label{display:block;font-size:10px;color:var(--text2);font-weight:700;margin-bottom:5px;letter-spacing:.08em;text-transform:uppercase;}
+.field select,.field input[type=number],.field input[type=text],.field input[type=date],.field textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;-webkit-appearance:none;}
+.field select:focus,.field input:focus,.field textarea:focus{border-color:var(--accent);}
+.field textarea{resize:vertical;min-height:66px;}
+.type-toggle{display:flex;gap:8px;}
+.type-btn{flex:1;padding:11px;border-radius:8px;border:2px solid var(--border);background:var(--surface2);color:var(--text2);font-size:13px;font-weight:700;cursor:pointer;text-align:center;transition:all .15s;}
+.type-btn.active-in{border-color:var(--green);color:var(--green);background:rgba(34,197,94,.1);}
+.type-btn.active-out{border-color:var(--red);color:var(--red);background:rgba(239,68,68,.1);}
+.submit-btn{width:100%;padding:15px;border-radius:10px;border:none;background:var(--accent);color:#fff;font-size:15px;font-weight:900;cursor:pointer;margin-top:4px;transition:all .15s;}
+.submit-btn:active{transform:scale(.98);background:var(--accent2);}
+
+/* ── History ── */
+.history-list{padding:0 12px;display:flex;flex-direction:column;gap:7px;}
+.history-item{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:11px 13px;display:flex;align-items:center;gap:9px;}
+.hist-badge{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;}
+.hist-badge.in{background:rgba(34,197,94,.15);} .hist-badge.out{background:rgba(239,68,68,.15);}
+.hist-info{flex:1;min-width:0;}
+.hist-name{font-size:12px;font-weight:700;}
+.hist-sub{font-size:10px;color:var(--text2);font-family:var(--mono);margin-top:2px;}
+.hist-qty{font-size:16px;font-weight:900;font-family:var(--mono);flex-shrink:0;}
+.hist-qty.in{color:var(--green);} .hist-qty.out{color:var(--red);}
+
+/* ── Summary ── */
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:10px 14px;}
+.summary-card{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:13px;text-align:center;}
+.s-label{font-size:9px;color:var(--text2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;}
+.s-value{font-size:26px;font-weight:900;font-family:var(--mono);margin-top:3px;}
+
+/* ── Modal ── */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:200;align-items:flex-end;justify-content:center;}
+.modal-overlay.show{display:flex;}
+.modal{background:var(--surface);border-radius:18px 18px 0 0;padding:18px 18px 40px;width:100%;max-width:480px;animation:slideUp .22s ease;max-height:90vh;overflow-y:auto;}
+@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.modal-handle{width:38px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px;}
+.modal h2{font-size:17px;font-weight:900;margin-bottom:14px;}
+.detail-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px;}
+.d-label{color:var(--text2);font-size:11px;} .d-value{font-weight:700;font-family:var(--mono);}
+.qty-adj{display:flex;align-items:center;gap:11px;margin:14px 0;}
+.adj-btn{width:42px;height:42px;border-radius:9px;border:2px solid var(--border);background:var(--surface2);color:var(--text);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:900;}
+.adj-display{flex:1;text-align:center;font-size:30px;font-weight:900;font-family:var(--mono);}
+.tag{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;font-family:var(--mono);}
+.group-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:10px;font-weight:700;margin-bottom:9px;}
+.empty-state{text-align:center;padding:55px 18px;color:var(--text2);}
+.empty-state .emoji{font-size:44px;} .empty-state p{margin-top:10px;font-size:13px;}
+
+/* ── Settings ── */
+.cat-item{display:flex;align-items:center;gap:9px;padding:10px 0;border-bottom:1px solid var(--border);}
+.cat-icon-preview{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;}
+.cat-info{flex:1;min-width:0;}
+.cat-name{font-size:13px;font-weight:700;}
+.cat-meta{font-size:10px;color:var(--text2);font-family:var(--mono);}
+.cat-del-btn{width:30px;height:30px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--red);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.cat-fixed-badge{font-size:9px;color:var(--text2);border:1px solid var(--border);border-radius:4px;padding:1px 5px;font-family:var(--mono);}
+.color-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;}
+.color-swatch{width:26px;height:26px;border-radius:6px;cursor:pointer;border:2px solid transparent;transition:all .15s;}
+.color-swatch.selected{border-color:#fff;transform:scale(1.18);}
+.icon-row{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;}
+.icon-btn{width:34px;height:34px;border-radius:7px;border:2px solid var(--border);background:var(--surface2);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;}
+.icon-btn.selected{border-color:var(--accent);background:rgba(249,115,22,.15);}
+.section-sep{margin:16px 0 8px;font-size:10px;color:var(--text2);font-weight:700;letter-spacing:.1em;text-transform:uppercase;border-top:1px solid var(--border);padding-top:14px;}
+
+/* ── ドラッグ&ドロップ ── */
+.drag-handle{cursor:grab;color:var(--text2);font-size:16px;padding:0 6px;flex-shrink:0;user-select:none;}
+.drag-handle:active{cursor:grabbing;}
+.dragging{opacity:0.4;transform:scale(0.98);}
+.drag-over{border-top:2px solid var(--accent);}
+.drag-over-bottom{border-bottom:2px solid var(--accent);}
+
+/* ── 品目編集インライン ── */
+.edit-field-inline{width:100%;background:var(--surface2);border:1px solid var(--accent);border-radius:6px;padding:6px 10px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;}
+.edit-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);}
+.edit-row .d-label{color:var(--text2);font-size:11px;min-width:72px;flex-shrink:0;}
+.edit-save-btn{padding:8px 16px;border-radius:7px;border:none;background:#6366f1;color:#fff;font-size:12px;font-weight:700;cursor:pointer;}
+.edit-cancel-btn{padding:8px 14px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-size:12px;font-weight:700;cursor:pointer;}
+
+/* ── 履歴削除ボタン ── */
+.hist-del{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--red);font-size:13px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;opacity:0.7;}
+.hist-del:active{opacity:1;}
+
+/* ── トグルスイッチ ── */
+.toggle-wrap{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);}
+.toggle{position:relative;width:36px;height:20px;flex-shrink:0;}
+.toggle input{opacity:0;width:0;height:0;}
+.toggle-slider{position:absolute;inset:0;background:var(--border);border-radius:20px;cursor:pointer;transition:.2s;}
+.toggle-slider:before{content:'';position:absolute;width:14px;height:14px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;}
+.toggle input:checked+.toggle-slider{background:var(--accent);}
+.toggle input:checked+.toggle-slider:before{transform:translateX(16px);}
+
+/* ── 現場名タグ候補 ── */
+.tag-suggestions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
+.tag-chip{padding:4px 10px;border-radius:14px;font-size:11px;font-weight:700;background:var(--surface2);border:1px solid var(--border);color:var(--text2);cursor:pointer;transition:all .15s;}
+.tag-chip:active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+/* ── 週別グラフ ── */
+.chart-wrap{margin:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:14px;}
+.chart-wrap h3{font-size:12px;font-weight:900;color:var(--text2);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;}
+.chart-legend{display:flex;gap:14px;margin-bottom:10px;}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text2);}
+.legend-dot{width:10px;height:10px;border-radius:3px;}
+canvas.inv-chart{width:100%;border-radius:6px;}
+
+/* ── 現場確認 ── */
+.site-result-card{border-radius:10px;padding:12px 14px;margin-bottom:7px;display:flex;align-items:center;gap:11px;border:1px solid;}
+.site-ok   {background:rgba(34,197,94,.08); border-color:rgba(34,197,94,.3);}
+.site-low  {background:rgba(234,179,8,.08);  border-color:rgba(234,179,8,.3);}
+.site-ng   {background:rgba(239,68,68,.1);   border-color:rgba(239,68,68,.3);}
+.site-unk  {background:rgba(139,144,168,.08);border-color:rgba(139,144,168,.3);}
+.site-icon {font-size:20px;flex-shrink:0;}
+.site-info {flex:1;min-width:0;}
+.site-name {font-size:13px;font-weight:700;}
+.site-sub  {font-size:11px;color:var(--text2);font-family:var(--mono);margin-top:2px;}
+.site-qty  {font-size:15px;font-weight:900;font-family:var(--mono);flex-shrink:0;text-align:right;}
+
+.site-list-row{display:flex;gap:6px;align-items:center;margin-bottom:8px;}
+.site-list-row select,.site-list-row input{background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:9px 10px;color:var(--text);font-size:13px;font-family:var(--sans);outline:none;}
+.site-list-row select{flex:1;}
+.site-list-row input{width:68px;text-align:center;}
+.site-list-row .del-row{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--red);cursor:pointer;flex-shrink:0;font-size:14px;}
+
+/* AI チャット */
+.ai-bubble{max-width:88%;padding:10px 13px;border-radius:12px;font-size:13px;line-height:1.65;}
+.ai-bubble.user{background:var(--accent);color:#fff;align-self:flex-end;border-bottom-right-radius:3px;}
+.ai-bubble.assistant{background:var(--surface);border:1px solid var(--border);align-self:flex-start;border-bottom-left-radius:3px;}
+.ai-bubble.loading{color:var(--text2);font-style:italic;}
+.ai-quick-btn{padding:5px 11px;border-radius:14px;font-size:11px;font-weight:700;background:var(--surface2);border:1px solid var(--border);color:var(--text2);cursor:pointer;white-space:nowrap;}
+.site-summary-box{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:13px 14px;margin-bottom:10px;}
+.site-summary-box h3{font-size:12px;font-weight:900;color:var(--accent);letter-spacing:.06em;margin-bottom:8px;}
+.site-counts{display:flex;gap:10px;flex-wrap:wrap;}
+.site-count-chip{padding:4px 10px;border-radius:7px;font-size:12px;font-weight:700;font-family:var(--mono);}
+
+/* ── 写真アップロード ── */
+.photo-upload-area{border:2px dashed var(--border);border-radius:12px;padding:22px 14px;text-align:center;cursor:pointer;transition:border-color .2s;background:var(--surface2);margin-bottom:10px;}
+.photo-upload-area:active{border-color:var(--accent);}
+.photo-upload-area .up-icon{font-size:32px;margin-bottom:6px;}
+.photo-upload-area .up-label{font-size:13px;color:var(--text2);line-height:1.6;}
+.photo-upload-area .up-label strong{color:var(--accent);}
+.photo-preview{width:100%;max-height:200px;object-fit:contain;border-radius:10px;margin-bottom:10px;display:none;}
+.photo-tab-row{display:flex;gap:0;margin-bottom:12px;border-radius:9px;overflow:hidden;border:1px solid var(--border);}
+.photo-tab{flex:1;padding:9px;text-align:center;font-size:12px;font-weight:700;cursor:pointer;background:var(--surface2);color:var(--text2);transition:all .15s;}
+.photo-tab.active{background:var(--accent);color:#fff;}
+
+/* 伝票スキャン結果 */
+.slip-result-card{border-radius:10px;border:1px solid var(--border);background:var(--surface);margin-bottom:8px;overflow:hidden;}
+.slip-result-header{padding:10px 13px;background:var(--surface2);font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;}
+.slip-item-row{display:flex;align-items:center;gap:8px;padding:9px 13px;border-top:1px solid var(--border);}
+.slip-item-name{flex:1;font-size:13px;font-weight:600;}
+.slip-item-qty{font-size:13px;font-family:var(--mono);color:var(--accent);min-width:48px;text-align:right;}
+.slip-item-check{width:20px;height:20px;accent-color:var(--accent);}
+.slip-match{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:700;}
+.slip-match.ok{background:rgba(34,197,94,.15);color:var(--green);}
+.slip-match.unk{background:rgba(139,144,168,.15);color:var(--text2);}
+
+/* ── 印刷スタイル ── */
+@media print {
+  body { background:#fff !important; color:#000 !important; padding:0; font-size:12px; }
+  header, .tabs, .toolbar, .group-scroll, .alert-bar, #alertArea,
+  .drag-handle, .btn, .submit-btn, .adj-btn, .modal-overlay { display:none !important; }
+  .view { display:none !important; }
+  #view-list { display:block !important; }
+  .item-card { border:1px solid #ccc !important; background:#fff !important;
+    break-inside:avoid; margin-bottom:5px; padding:8px 10px; }
+  .item-name { color:#000 !important; font-size:12px !important; }
+  .item-meta { color:#555 !important; font-size:10px !important; }
+  .qty { color:#000 !important; font-size:14px !important; }
+  .qty-unit { color:#555 !important; }
+  .group-header { border-bottom:2px solid #333; margin-top:14px; padding:4px 0; page-break-inside:avoid; }
+  .group-label { color:#000 !important; font-size:12px !important; }
+  .group-dot { border:1px solid #999 !important; }
+  .group-count { color:#555 !important; }
+  .status-label, .status-dot { display:none !important; }
+  .item-card::after { content:'実数：＿＿＿'; font-size:10px; color:#aaa;
+    display:block; margin-top:5px; border-top:1px dashed #ddd; padding-top:4px; }
+  .print-only-header { display:block !important; text-align:center; padding:10px 0 16px;
+    font-size:16px; font-weight:900; border-bottom:3px solid #000; margin-bottom:10px; }
+}
+.print-only-header { display:none; }
+
+/* ── QRラベル ── */
+.qr-label-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:12px;}
+.qr-label-card{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:7px;transition:border-color .15s;}
+.qr-label-card:active{border-color:var(--accent);}
+.qr-label-card canvas{border-radius:6px;background:#fff;padding:6px;}
+.qr-label-name{font-size:11px;font-weight:700;text-align:center;line-height:1.4;word-break:break-all;}
+.qr-label-code{font-size:10px;color:var(--text2);font-family:var(--mono);}
+
+/* 印刷用QRラベルシート */
+@media print {
+  body.printing-qr .qr-print-sheet { display:block !important; }
+  body.printing-qr header, body.printing-qr .tabs,
+  body.printing-qr .view, body.printing-qr .modal-overlay { display:none !important; }
+  .qr-print-sheet {
+    display:none;
+    padding:6mm;
+  }
+  .qr-print-row {
+    display:flex;
+    flex-wrap:wrap;
+    gap:4mm;
+  }
+  .qr-print-label {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    width:58mm; height:38mm;
+    border:0.5px solid #bbb;
+    border-radius:3mm;
+    padding:3mm 2mm;
+    box-sizing:border-box;
+    page-break-inside:avoid;
+    gap:2px;
+    background:#fff;
+  }
+  .qr-print-label .ql-name{font-size:8.5pt;font-weight:900;text-align:center;line-height:1.3;color:#000;word-break:break-all;}
+  .qr-print-label .ql-code{font-size:6.5pt;color:#555;font-family:monospace;margin-top:1px;}
+  .qr-print-label .ql-group{font-size:6pt;color:#888;margin-top:1px;}
+  .qr-print-label canvas{background:#fff;}
+}
+</style>
+</head>
+<body>
+
+<div class="print-only-header" id="printHeader">ダクト材 棚卸表</div>
+
+<header>
+  <div class="logo">🌬</div>
+  <div>
+    <h1>ダクト材 在庫管理</h1>
+    <div class="sub">DUCT INVENTORY SYSTEM</div>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('list')">📦 在庫</button>
+  <button class="tab" onclick="switchTab('move')">↕ 入出庫</button>
+  <button class="tab" onclick="switchTab('site')">🏗 現場確認</button>
+  <button class="tab" onclick="switchTab('history')">📋 履歴</button>
+  <button class="tab" onclick="switchTab('summary')">📊 集計</button>
+  <button class="tab" onclick="switchTab('settings')">⚙️ 設定</button>
+</div>
+
+<!-- 在庫一覧 -->
+<div id="view-list" class="view active">
+  <div class="toolbar">
+    <input class="search-box" type="text" placeholder="🔍 品名・品番で検索..." oninput="renderList()" id="searchInput">
+    <button class="btn btn-primary" onclick="showAddItemModal()">＋ 追加</button>
+    <label class="toggle-wrap" title="在庫ゼロ品目を非表示">
+      <label class="toggle"><input type="checkbox" id="hideZeroToggle" onchange="renderList()"><span class="toggle-slider"></span></label>
+      <span>ゼロ非表示</span>
+    </label>
+  </div>
+  <div class="group-scroll" id="groupChips"></div>
+  <div id="alertArea"></div>
+  <div id="itemList"></div>
+</div>
+
+<!-- 入出庫 -->
+<div id="view-move" class="view">
+  <!-- 伝票スキャンバナー -->
+  <div style="padding:10px 14px 0;">
+    <button class="btn btn-ghost" style="width:100%;border-style:dashed;font-size:13px;" onclick="showSlipScanner()">
+      📸 伝票・納品書の写真から自動入力
+    </button>
+  </div>
+
+  <!-- 伝票スキャンパネル -->
+  <div id="slipScanPanel" style="display:none;">
+    <div class="form-card" style="margin-top:8px;">
+      <h2>📸 伝票スキャン</h2>
+      <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">
+        伝票・納品書の写真を撮るかテキストを貼り付けると、<br>AIが品目と数量を読み取って一括登録できます。
+      </p>
+      <div class="photo-tab-row">
+        <div class="photo-tab active" id="slipTab-photo" onclick="setSlipTab('photo')">📷 写真</div>
+        <div class="photo-tab" id="slipTab-text" onclick="setSlipTab('text')">📝 テキスト</div>
+      </div>
+
+      <!-- 写真モード -->
+      <div id="slipPhotoMode">
+        <input type="file" id="slipPhotoInput" accept="image/*" capture="environment" style="display:none;" onchange="onSlipPhotoSelected(event)">
+        <div class="photo-upload-area" onclick="document.getElementById('slipPhotoInput').click()">
+          <div class="up-icon">📷</div>
+          <div class="up-label"><strong>タップして撮影 / 画像を選択</strong><br>伝票・納品書・メモ など</div>
+        </div>
+        <img id="slipPhotoPreview" class="photo-preview">
+      </div>
+
+      <!-- テキストモード -->
+      <div id="slipTextMode" style="display:none;">
+        <div class="field">
+          <label>伝票テキストを貼り付け</label>
+          <textarea id="slipTextInput" style="min-height:120px;" placeholder="例：&#10;ニップル φ150　5個&#10;エルボ 90° φ200　3個&#10;スパイラル φ150 2m　2本"></textarea>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>入庫 / 出庫</label>
+        <div class="type-toggle">
+          <div class="type-btn active-in" id="slipBtn-in" onclick="setSlipType('in')">⬆ 入庫</div>
+          <div class="type-btn" id="slipBtn-out" onclick="setSlipType('out')">⬇ 出庫</div>
+        </div>
+      </div>
+      <div class="field">
+        <label>日付</label>
+        <input type="date" id="slipDate" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;">
+      </div>
+      <div class="field">
+        <label>備考（現場名など）</label>
+        <input type="text" id="slipNote" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;" placeholder="現場名・伝票番号など">
+      </div>
+      <button class="submit-btn" id="slipAnalyzeBtn" onclick="analyzeSlip()">🤖 AIで読み取る</button>
+    </div>
+
+    <!-- 読み取り結果 -->
+    <div id="slipResult" style="padding:0 14px 14px;"></div>
+
+    <div style="padding:0 14px 14px;display:flex;gap:8px;">
+      <button class="btn btn-ghost" style="flex:1;" onclick="hideSlipScanner()">キャンセル</button>
+    </div>
+  </div>
+
+  <div class="form-card" id="moveFormCard">
+    <h2>▼ 入出庫 登録</h2>
+    <div class="field"><label>種別</label>
+      <div class="type-toggle">
+        <div class="type-btn active-in" id="btn-in" onclick="setMoveType('in')">⬆ 入庫</div>
+        <div class="type-btn" id="btn-out" onclick="setMoveType('out')">⬇ 出庫</div>
+      </div>
+    </div>
+    <div class="field"><label>カテゴリ</label><select id="moveCat" onchange="populateMoveItems()"></select></div>
+    <div class="field"><label>品目</label><select id="moveItem" onchange="onMoveItemChange()"></select></div>
+
+    <!-- 新規入力フォーム（「＋ 新規入力」選択時に表示） -->
+    <div id="newItemInlineBlock" style="display:none;background:var(--surface2);border:1px solid var(--accent);border-radius:10px;padding:13px;margin-bottom:13px;">
+      <div style="font-size:11px;font-weight:900;color:var(--accent);letter-spacing:.06em;margin-bottom:10px;">＋ 新規品目を登録して入出庫</div>
+      <div class="field" style="margin-bottom:10px;">
+        <label>品名</label>
+        <input type="text" id="newInlineName" placeholder="例: エルボ 90° φ275 SP" style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;">
+      </div>
+      <div style="display:flex;gap:8px;">
+        <div class="field" style="flex:1;margin-bottom:0;">
+          <label>品番</label>
+          <input type="text" id="newInlineCode" placeholder="例: EL90-275-SP" style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;">
+        </div>
+        <div class="field" style="width:72px;margin-bottom:0;">
+          <label>単位</label>
+          <input type="text" id="newInlineUnit" placeholder="個" value="個" style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;">
+        </div>
+      </div>
+    </div>
+
+    <!-- スパイラル材のみ表示される長さ選択 -->
+    <div id="spiralLenBlock" style="display:none;">
+      <div class="field">
+        <label>長さ</label>
+        <div class="type-toggle" style="gap:6px;">
+          <div class="type-btn" id="len-2m" onclick="setLen('2m')">2m</div>
+          <div class="type-btn" id="len-4m" onclick="setLen('4m')">4m</div>
+          <div class="type-btn" id="len-half" onclick="setLen('half')">半端</div>
+        </div>
+      </div>
+      <div class="field" id="lenCustomBlock" style="display:none;">
+        <label>半端の長さ（m）</label>
+        <input type="number" id="lenCustom" min="0.1" step="0.1" placeholder="例: 1.5">
+      </div>
+      <div class="field">
+        <label>本数</label>
+        <input type="number" id="moveQty" min="1" value="1">
+      </div>
+      <div id="spiralSummary" style="background:var(--surface2);border-radius:8px;padding:10px 13px;font-size:12px;color:var(--text2);margin-bottom:13px;display:none;">
+        📐 <span id="spiralSummaryText"></span>
+      </div>
+    </div>
+
+    <!-- フレキ類（長さ管理品）の長さ入力 -->
+    <div id="flexiLenBlock" style="display:none;">
+      <div class="field">
+        <label>長さ（m）</label>
+        <select id="flexiLenSelect" onchange="onFlexiLenChange()">
+          <option value="">── 選択 ──</option>
+        </select>
+        <input type="number" id="flexiLenCustomInput" min="0.1" step="0.1" placeholder="任意入力（m）" style="margin-top:6px;display:none;" oninput="updateFlexiSummary()">
+      </div>
+      <div class="field">
+        <label>本数</label>
+        <input type="number" id="flexiQty" min="1" value="1" oninput="updateFlexiSummary()">
+      </div>
+      <div id="flexiSummaryBox" style="background:var(--surface2);border-radius:8px;padding:10px 13px;font-size:12px;color:var(--text2);margin-bottom:13px;display:none;">
+        📐 <span id="flexiSummaryText"></span>
+      </div>
+    </div>
+
+    <!-- 通常品目の数量 -->
+    <div class="field" id="normalQtyBlock">
+      <label>数量</label>
+      <input type="number" id="moveQtyNormal" min="1" value="1">
+    </div>
+
+    <div class="field"><label>日付</label><input type="date" id="moveDate"></div>
+    <div class="field">
+      <label>備考（現場名・伝票番号など）</label>
+      <textarea id="moveNote" placeholder="現場名・伝票番号など"></textarea>
+      <div class="tag-suggestions" id="noteTags"></div>
+    </div>
+    <button class="submit-btn" onclick="submitMove()">登録する</button>
+  </div><!-- /moveFormCard -->
+  </div>
+</div>
+
+<!-- 現場確認 -->
+<div id="view-site" class="view">
+
+  <!-- モード切替 -->
+  <div class="toolbar" style="padding-bottom:0;">
+    <div class="type-toggle" style="flex:1;gap:6px;">
+      <div class="type-btn active-in" id="siteMode-list" onclick="setSiteMode('list')">📋 リスト入力</div>
+      <div class="type-btn" id="siteMode-text" onclick="setSiteMode('text')">📄 テキスト解析</div>
+      <div class="type-btn" id="siteMode-ai" onclick="setSiteMode('ai')">🤖 AIチャット</div>
+    </div>
+  </div>
+
+  <!-- ─── モード1: リスト入力 ─── -->
+  <div id="sitePanel-list">
+    <div class="form-card">
+      <h2>📋 必要材料リスト入力</h2>
+      <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">品目と必要数を入力して在庫を照合します</p>
+      <div id="siteListRows">
+        <!-- 行は JS で生成 -->
+      </div>
+      <button class="btn btn-ghost" style="width:100%;margin-top:6px;" onclick="addSiteListRow()">＋ 品目を追加</button>
+    </div>
+    <div style="padding:0 14px 14px;display:flex;gap:8px;">
+      <button class="submit-btn" style="flex:1;" onclick="checkSiteList()">🔍 在庫を照合する</button>
+      <button class="btn btn-ghost" onclick="clearSiteList()">クリア</button>
+    </div>
+    <div id="siteListResult" style="padding:0 14px 14px;"></div>
+  </div>
+
+  <!-- ─── モード2: 写真・テキスト解析 ─── -->
+  <div id="sitePanel-text" style="display:none;">
+    <div class="form-card">
+      <h2>📄 写真・テキストで解析</h2>
+      <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">
+        施工図・材料メモの写真を撮るか、テキストを貼り付けてください。<br>
+        AIが品目と数量を読み取って在庫照合します。
+      </p>
+      <div class="photo-tab-row">
+        <div class="photo-tab active" id="siteTab-photo" onclick="setSiteTextTab('photo')">📷 写真</div>
+        <div class="photo-tab" id="siteTab-text" onclick="setSiteTextTab('text')">📝 テキスト</div>
+      </div>
+
+      <!-- 写真モード -->
+      <div id="sitePhotoMode">
+        <input type="file" id="sitePhotoInput" accept="image/*" capture="environment" style="display:none;" onchange="onSitePhotoSelected(event)">
+        <div class="photo-upload-area" onclick="document.getElementById('sitePhotoInput').click()">
+          <div class="up-icon">📷</div>
+          <div class="up-label"><strong>タップして撮影 / 画像を選択</strong><br>施工図・材料メモ・伝票 など</div>
+        </div>
+        <img id="sitePhotoPreview" class="photo-preview">
+      </div>
+
+      <!-- テキストモード -->
+      <div id="siteTextMode" style="display:none;">
+        <div class="field">
+          <label>材料リスト（自由形式）</label>
+          <textarea id="siteTextInput" style="min-height:140px;" placeholder="例：&#10;スパイラルダクト φ150 2m × 3本&#10;エルボ 90° φ150 × 5個&#10;ニップル φ150 × 2個&#10;保温フレキ φ200 1.5m × 2本"></textarea>
+        </div>
+      </div>
+
+      <button class="submit-btn" id="siteAnalyzeBtn" onclick="analyzeSiteText()">🤖 AIで解析して照合</button>
+    </div>
+    <div id="siteTextResult" style="padding:0 14px 14px;"></div>
+  </div>
+
+  <!-- ─── モード3: AIチャット ─── -->
+  <div id="sitePanel-ai" style="display:none;flex-direction:column;">
+    <div id="siteAiMessages" style="padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:200px;"></div>
+    <div style="position:sticky;bottom:0;background:var(--bg);padding:10px 14px;border-top:1px solid var(--border);">
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="siteAiInput" class="search-box" placeholder="例：φ150のニップルは足りますか？" style="font-size:13px;" onkeydown="if(event.key==='Enter')sendSiteAi()">
+        <button class="btn btn-primary" onclick="sendSiteAi()">送信</button>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;" id="siteAiQuickBtns"></div>
+    </div>
+  </div>
+
+</div>
+<div id="view-history" class="view">
+  <div class="toolbar">
+    <select class="search-box" id="histCatFilter" onchange="populateHistItemFilter()" style="max-width:138px;"></select>
+    <select class="search-box" id="histItemFilter" onchange="renderHistory()"></select>
+    <button class="btn btn-ghost" onclick="clearAllHistory()" style="white-space:nowrap;">🗑 全削除</button>
+  </div>
+  <div class="history-list" id="historyList"></div>
+</div>
+
+<!-- 集計 -->
+<div id="view-summary" class="view">
+  <div class="summary-grid" id="summaryGrid"></div>
+  <div class="chart-wrap">
+    <h3>📈 週別 入出庫トレンド（直近8週）</h3>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>入庫</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>出庫</div>
+    </div>
+    <canvas id="weeklyChart" class="inv-chart" height="160"></canvas>
+  </div>
+  <div class="chart-wrap" style="margin-top:0;">
+    <h3>🏷️ 現場名タグ管理</h3>
+    <div id="siteTagList" style="margin-bottom:10px;"></div>
+    <div style="display:flex;gap:8px;">
+      <input type="text" id="newSiteTagInput" class="search-box" placeholder="現場名を追加..." style="font-size:13px;">
+      <button class="btn btn-primary" onclick="addSiteTag()">追加</button>
+    </div>
+  </div>
+  <div id="summaryByGroup"></div>
+</div>
+
+<!-- 設定 -->
+<div id="view-settings" class="view">
+  <div class="form-card">
+    <h2>🖨 棚卸表 印刷・出力</h2>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.7;">
+      在庫一覧を棚卸チェック用に出力します。<br>
+      各品目に「実数記入欄」が付きます。
+    </p>
+    <div class="field">
+      <label>出力グループ</label>
+      <select id="printGroupFilter" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;">
+        <option value="all">すべて</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>棚卸日</label>
+      <input type="date" id="printDate" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:4px;">
+      <button class="submit-btn" style="flex:1;background:#6366f1;" onclick="printInventory()">🖨 印刷する</button>
+      <button class="submit-btn" style="flex:1;background:#16a34a;" onclick="exportExcel()">📊 Excel出力</button>
+    </div>
+  </div>
+  <div class="form-card" style="margin-top:0;">
+    <h2>💾 データバックアップ</h2>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:14px;line-height:1.7;">
+      在庫・履歴・カテゴリをJSONファイルに書き出します。<br>
+      別のデバイスや再インストール時にも復元できます。
+    </p>
+    <button class="submit-btn" onclick="exportData()" style="background:#6366f1;">⬇ バックアップを保存（エクスポート）</button>
+    <div style="margin-top:12px;">
+      <label style="display:block;font-size:11px;color:var(--text2);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">📂 バックアップから復元（インポート）</label>
+      <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importData(event)">
+      <button class="submit-btn" onclick="document.getElementById('importFile').click()" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);">⬆ ファイルを選択して復元</button>
+      <p style="font-size:11px;color:var(--red);margin-top:8px;">※ 復元すると現在のデータは上書きされます</p>
+    </div>
+  </div>
+  <div class="form-card" style="margin-top:0;">
+    <h2>🔲 棚ラベル（QRコード）</h2>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">
+      QRをスキャンすると該当の在庫画面が即開きます。
+    </p>
+    <!-- モード切替 -->
+    <div class="type-toggle" style="margin-bottom:13px;">
+      <div class="type-btn active-in" id="qrMode-group" onclick="setQrMode('group')">📂 グループ別</div>
+      <div class="type-btn" id="qrMode-item" onclick="setQrMode('item')">📦 品目別</div>
+    </div>
+
+    <!-- グループ別モード -->
+    <div id="qrPanel-group">
+      <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.6;">
+        カテゴリごとに1枚。棚エリアの入口に貼るのがおすすめです。<br>
+        <span style="color:var(--green);font-weight:700;">全部で${getGroups().length}枚</span>で済みます。
+      </p>
+      <button class="submit-btn" style="background:#0ea5e9;margin-bottom:10px;" onclick="printGroupQrLabels()">🖨 グループQRを全部印刷</button>
+      <div id="qrGroupGrid" class="qr-label-grid"></div>
+    </div>
+
+    <!-- 品目別モード -->
+    <div id="qrPanel-item" style="display:none;">
+      <div class="field">
+        <label>グループで絞り込み</label>
+        <select id="qrItemGroupFilter" onchange="renderItemQrLabels()" style="width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;"></select>
+      </div>
+      <button class="submit-btn" style="background:#0ea5e9;margin-bottom:10px;" onclick="printItemQrLabels()">🖨 品目QRを印刷</button>
+      <div id="qrLabelGrid" class="qr-label-grid"></div>
+    </div>
+  </div>
+
+  <!-- QR印刷用シート（印刷時のみ表示） -->
+  <div class="qr-print-sheet" id="qrPrintSheet">
+    <div style="font-size:13pt;font-weight:900;margin-bottom:4mm;color:#000;">ダクト材 棚ラベル</div>
+    <div class="qr-print-row" id="qrPrintRow"></div>
+  </div>
+
+  <div class="form-card" style="margin-top:0;">
+    <h2>⚙️ カテゴリ管理</h2>
+    <div id="catList"></div>
+    <button class="submit-btn" style="margin-top:14px;" onclick="showAddCatModal()">＋ カテゴリを追加</button>
+  </div>
+</div>
+
+<!-- カテゴリ追加モーダル -->
+<div class="modal-overlay" id="addCatModal" onclick="closeModal('addCatModal',event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>カテゴリを追加</h2>
+    <div class="field"><label>カテゴリ名</label><input type="text" id="newCatName" placeholder="例: フレキシブル管"></div>
+    <div class="field"><label>アイコン</label><div class="icon-row" id="iconPicker"></div></div>
+    <div class="field"><label>カラー</label><div class="color-row" id="colorPicker"></div></div>
+    <button class="submit-btn" onclick="addCategory()">追加する</button>
+  </div>
+</div>
+
+<!-- 品目追加モーダル -->
+<div class="modal-overlay" id="addItemModal" onclick="closeModal('addItemModal',event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>品目を追加</h2>
+    <div class="field"><label>カテゴリ</label><select id="newItemGroup" onchange="onGroupChange()"></select></div>
+
+    <!-- 分岐管の種別（branch のとき表示） -->
+    <div id="branchTypeBlock" style="display:none;">
+      <div class="field">
+        <label>種別</label>
+        <select id="branchType" onchange="onBranchTypeChange()">
+          <option value="T管">T管</option>
+          <option value="RT管">RT管</option>
+          <option value="Y管">Y管</option>
+          <option value="RY管">RY管</option>
+        </select>
+      </div>
+      <!-- T管・Y管：主管φ × 枝管φ -->
+      <div id="branchSize2" style="display:none;">
+        <div class="field">
+          <label>主管サイズ（φ）</label>
+          <select id="branchS1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchS1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+        <div class="field">
+          <label>枝管サイズ（φ）</label>
+          <select id="branchS2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchS2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+      </div>
+      <!-- RT管・RY管：主管φ × 中間φ × 枝管φ -->
+      <div id="branchSize3" style="display:none;">
+        <div class="field">
+          <label>主管サイズ（φ）</label>
+          <select id="branchR1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchR1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+        <div class="field">
+          <label>中間サイズ（φ）</label>
+          <select id="branchR2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchR2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+        <div class="field">
+          <label>枝管サイズ（φ）</label>
+          <select id="branchR3" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchR3c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+      </div>
+    </div>
+
+    <!-- R管：主管φ × 枝管φ（r_pipe のとき表示） -->
+    <div id="rpipeBlock" style="display:none;">
+      <div class="field">
+        <label>主管サイズ（φ）</label>
+        <select id="rpipeS1" onchange="buildRpipeName()"><option value="">── 選択 ──</option></select>
+        <input type="number" id="rpipeS1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildRpipeName()">
+      </div>
+      <div class="field">
+        <label>枝管サイズ（φ）</label>
+        <select id="rpipeS2" onchange="buildRpipeName()"><option value="">── 選択 ──</option></select>
+        <input type="number" id="rpipeS2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildRpipeName()">
+      </div>
+    </div>
+
+    <!-- フレキ類（flexi のとき表示） -->
+    <div id="flexiBlock" style="display:none;">
+      <div class="field">
+        <label>種別</label>
+        <select id="flexiType" onchange="onFlexiTypeChange()">
+          <option value="alumi">アルミフレキ</option>
+          <option value="hoton">保温フレキ</option>
+          <option value="deck">デックフレキ</option>
+          <option value="tairon">タイロンフレキ</option>
+          <option value="shutter">タイロンシャッター</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>サイズ（φ）</label>
+        <select id="flexiSize" onchange="buildFlexiName()">
+          <option value="">── 選択 ──</option>
+        </select>
+        <input type="number" id="flexiSizeCustom" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildFlexiName()">
+      </div>
+    </div>
+
+    <!-- サイズ入力（ダクト系カテゴリのとき表示） -->
+    <div id="sizeBlock">
+      <div class="field">
+        <label>ダクトサイズ</label>
+        <select id="sizeSelect" onchange="onSizeSelect()">
+          <option value="">── 選択してください ──</option>
+        </select>
+      </div>
+      <div class="field" id="sizeCustomBlock" style="display:none;">
+        <label>サイズ入力（φ）</label>
+        <input type="number" id="sizeCustom" min="1" placeholder="例: 550" oninput="onSizeCustomInput()">
+      </div>
+    </div>
+
+    <!-- SP チェックボックス（対応グループのみ表示） -->
+    <div class="field" id="spBlock" style="display:none;">
+      <label style="text-transform:none;letter-spacing:0;">特記</label>
+      <label class="toggle-wrap" style="margin-top:4px;">
+        <span class="toggle">
+          <input type="checkbox" id="spCheck" onchange="onSpCheckChange()">
+          <span class="toggle-slider"></span>
+        </span>
+        SP（スパイラル接続口）
+      </label>
+    </div>
+
+    <!-- 品名（サイズ非対応カテゴリ or 手動） -->
+    <div class="field" id="nameBlock">
+      <label>品名 <span id="nameLabelSub" style="color:var(--text2);font-weight:400;text-transform:none;letter-spacing:0"></span></label>
+      <input type="text" id="newName" placeholder="品名を入力">
+    </div>
+
+    <div class="field"><label>品番・規格</label><input type="text" id="newCode" placeholder="例: SD-250"></div>
+    <div class="field"><label>材質</label>
+      <select id="newMaterial">
+        <option value="亜鉛">亜鉛（デフォルト）</option>
+        <option value="ガルバ">ガルバ</option>
+        <option value="SUS">SUS</option>
+        <option value="塩ビ">塩ビ</option>
+      </select>
+    </div>
+    <div class="field"><label>単位</label><input type="text" id="newUnit" placeholder="例: 本・枚・m"></div>
+    <div class="field"><label>初期在庫数</label><input type="number" id="newQty" min="0" value="0"></div>
+    <div class="field"><label>最小在庫（アラート）</label><input type="number" id="newMin" min="0" value="5"></div>
+    <button class="submit-btn" onclick="addItem()">追加する</button>
+  </div>
+</div>
+
+<!-- 詳細モーダル -->
+<div class="modal-overlay" id="detailModal" onclick="closeModal('detailModal',event)">
+  <div class="modal" id="detailContent"></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  定数
+// ══════════════════════════════════════════════
+const FIXED_GROUPS = [
+  { id:'spiral', label:'スパイラル材', icon:'🌀', color:'#6366f1' },
+  { id:'elbow90', label:'90°エルボ',    icon:'↪️', color:'#0ea5e9' },
+  { id:'elbow45', label:'45°エルボ',    icon:'↗️', color:'#38bdf8' },
+  { id:'branch',  label:'分岐管',        icon:'⑂',  color:'#10b981' },
+  { id:'r_pipe', label:'R管',          icon:'〇',  color:'#f59e0b' },
+  { id:'nipple', label:'ニップル',     icon:'🔗', color:'#ef4444' },
+  { id:'collar', label:'カラー',       icon:'⭕', color:'#ec4899' },
+  { id:'cap',    label:'キャップ類',   icon:'🔒', color:'#8b5cf6' },
+  { id:'steel_16t', label:'1.6t',      icon:'🔩', color:'#64748b' },
+  { id:'damper',    label:'ダンパー',  icon:'💨', color:'#f97316' },
+  { id:'flexi_hoton',  label:'保温フレキ',       icon:'🧸', color:'#f59e0b' },
+  { id:'flexi_deck',   label:'デックフレキ',     icon:'💧', color:'#06b6d4' },
+  { id:'flexi_alumi',  label:'アルミフレキ',     icon:'🪙', color:'#a3a3a3' },
+  { id:'flexi_tairon', label:'タイロンフレキ',   icon:'🔵', color:'#3b82f6' },
+  { id:'flexi_other',  label:'その他フレキ',     icon:'🌿', color:'#14b8a6' },
+  { id:'sub',    label:'副資材',       icon:'🧰', color:'#f97316' },
+  { id:'hanger', label:'吊材',         icon:'🪝', color:'#64748b' },
+];
+
+// スパイラルダクト 75φ〜300φ のデフォルト品目
+const SIZES = [75,100,125,150,200,250,300];
+const BRANCH_TYPES = ['T管','RT管','Y管','RY管'];
+
+// フレキ種別定義（group: 対応するグループID）
+const FLEXI_TYPES = [
+  { id:'alumi',   label:'アルミフレキ',      unit:'本', lenMode:'count', group:'flexi_alumi'  },
+  { id:'hoton',   label:'保温フレキ',         unit:'本', lenMode:'half',  group:'flexi_hoton'  },
+  { id:'deck',    label:'デックフレキ',       unit:'本', lenMode:'free',  group:'flexi_deck'   },
+  { id:'tairon',  label:'タイロンフレキ',     unit:'本', lenMode:'free',  group:'flexi_tairon' },
+  { id:'shutter', label:'タイロンシャッター', unit:'個', lenMode:'count', group:'flexi_tairon' },
+];
+
+const DEFAULT_ITEMS = [];
+// 全品目カスタム登録式に統一
+
+const ICON_POOL  = ['🌀','↩️','⑂','〇','🔗','⭕','🔒','🧰','🪝','🔧','⚙️','📦','🏗️','🔩','🪛','💨','🌬️','🔲','🔄','⭐','🔺','🟦','🟩','🔴'];
+const COLOR_POOL = ['#6366f1','#0ea5e9','#10b981','#f59e0b','#ef4444','#ec4899','#8b5cf6','#f97316','#64748b','#06b6d4','#84cc16','#e11d48'];
+
+// ══════════════════════════════════════════════
+//  データロード
+// ══════════════════════════════════════════════
+let customGroups  = JSON.parse(localStorage.getItem('dv3_custom_groups') || '[]');
+let customItems   = JSON.parse(localStorage.getItem('dv3_custom_items')  || 'null');
+// 初回起動時のみ副資材・吊材のデフォルト品目を投入
+if (customItems === null) {
+  customItems = [
+    { id:800, group:'sub',    name:'ダクトテープ',        code:'DT-01',  unit:'巻', qty:0, minQty:5,  fixed:false },
+    { id:801, group:'sub',    name:'シールテープ',        code:'DT-02',  unit:'巻', qty:0, minQty:5,  fixed:false },
+    { id:802, group:'sub',    name:'接着剤',              code:'SB-01',  unit:'本', qty:0, minQty:3,  fixed:false },
+    { id:900, group:'hanger', name:'全ネジ W3/8×1000',   code:'HG-001', unit:'本', qty:0, minQty:10, fixed:false },
+    { id:901, group:'hanger', name:'インサートアンカー',  code:'HG-002', unit:'個', qty:0, minQty:20, fixed:false },
+    { id:902, group:'hanger', name:'ターンバックル',      code:'HG-003', unit:'個', qty:0, minQty:10, fixed:false },
+  ];
+}
+let stockOverlay  = JSON.parse(localStorage.getItem('dv3_stock')         || '{}');
+let spiralStock   = JSON.parse(localStorage.getItem('dv3_spiral')        || '{}');
+let flexiStock    = JSON.parse(localStorage.getItem('dv3_flexi')         || '{}');
+let history       = JSON.parse(localStorage.getItem('dv3_history')       || '[]');
+let groupOrder    = JSON.parse(localStorage.getItem('dv3_group_order')   || '[]');
+let itemOrder     = JSON.parse(localStorage.getItem('dv3_item_order')    || '[]');
+
+// ── フレキグループ分割マイグレーション（既存データ自動変換） ──
+(function migrateFlexiGroups() {
+  let changed = false;
+  customItems.forEach(it => {
+    if (it.group === 'flexi') {
+      const ft = FLEXI_TYPES.find(f => f.id === it.flexiType);
+      it.group = ft ? ft.group : 'flexi_other';
+      changed = true;
+    }
+    if (it.group === 'tetsu_flexi') { it.group = 'flexi_other'; changed = true; }
+  });
+  history.forEach(h => {
+    if (h.group === 'flexi') {
+      const it = customItems.find(x => x.id === h.itemId);
+      if (it) h.group = it.group;
+      changed = true;
+    }
+  });
+  const before = customGroups.length;
+  customGroups = customGroups.filter(g => g.id !== 'tetsu_flexi');
+  if (customGroups.length !== before) changed = true;
+  if (changed) {
+    localStorage.setItem('dv3_custom_items',  JSON.stringify(customItems));
+    localStorage.setItem('dv3_custom_groups', JSON.stringify(customGroups));
+    localStorage.setItem('dv3_history',       JSON.stringify(history));
+  }
+})();
+
+// ── エルボ分割・ピンキー→分岐管 マイグレーション ──
+(function migrateElbowPinky() {
+  let changed = false;
+  customItems.forEach(it => {
+    // elbow → 90°/45° に振り分け（品名で判定）
+    if (it.group === 'elbow') {
+      it.group = it.name.includes('45') ? 'elbow45' : 'elbow90';
+      changed = true;
+    }
+    // pinky → branch へ
+    if (it.group === 'pinky') { it.group = 'branch'; changed = true; }
+  });
+  history.forEach(h => {
+    if (h.group === 'elbow') {
+      const it = customItems.find(x => x.id === h.itemId);
+      if (it) h.group = it.group;
+      changed = true;
+    }
+    if (h.group === 'pinky') { h.group = 'branch'; changed = true; }
+  });
+  // 旧 pinky カスタムグループを削除
+  const before = customGroups.length;
+  customGroups = customGroups.filter(g => g.id !== 'pinky');
+  if (customGroups.length !== before) changed = true;
+  if (changed) {
+    localStorage.setItem('dv3_custom_items',  JSON.stringify(customItems));
+    localStorage.setItem('dv3_custom_groups', JSON.stringify(customGroups));
+    localStorage.setItem('dv3_history',       JSON.stringify(history));
+  }
+})();
+
+// ── 重複ID修正マイグレーション ──
+(function fixDuplicateIds() {
+  const seenIds = new Set();
+  let changed = false;
+  customItems.forEach(it => {
+    if (seenIds.has(it.id)) {
+      // 重複しているIDを新しいユニークIDに置き換える
+      const newId = Date.now() + Math.floor(Math.random() * 1e9);
+      // spiralStock / flexiStock のキーも付け替え
+      if (spiralStock[it.id] !== undefined) {
+        spiralStock[newId] = spiralStock[it.id];
+        delete spiralStock[it.id];
+      }
+      if (flexiStock[it.id] !== undefined) {
+        flexiStock[newId] = flexiStock[it.id];
+        delete flexiStock[it.id];
+      }
+      // history の itemId も更新
+      history.forEach(h => { if (h.itemId === it.id) h.itemId = newId; });
+      it.id = newId;
+      changed = true;
+    }
+    seenIds.add(it.id);
+  });
+  if (changed) {
+    localStorage.setItem('dv3_custom_items', JSON.stringify(customItems));
+    localStorage.setItem('dv3_spiral',       JSON.stringify(spiralStock));
+    localStorage.setItem('dv3_flexi',        JSON.stringify(flexiStock));
+    localStorage.setItem('dv3_history',      JSON.stringify(history));
+  }
+})();
+
+function getGroups() {
+  // 旧 'flexi'（後方互換用）と 'tetsu_flexi' は表示しない
+  const HIDDEN = ['flexi', 'tetsu_flexi', 'elbow', 'pinky'];
+  const all = [...FIXED_GROUPS.filter(g=>!HIDDEN.includes(g.id)), ...customGroups.filter(g=>!HIDDEN.includes(g.id))];
+  if (!groupOrder.length) return all;
+  const ordered = groupOrder.map(id => all.find(g=>g.id===id)).filter(Boolean);
+  const rest = all.filter(g=>!groupOrder.includes(g.id));
+  return [...ordered, ...rest];
+}
+
+// フレキグループIDか判定
+const FLEXI_GROUP_IDS = ['flexi','flexi_hoton','flexi_deck','flexi_alumi','flexi_tairon','flexi_other'];
+function isFlexiGroup(gid) { return FLEXI_GROUP_IDS.includes(gid); }
+
+// フレキ種別を取得
+function getFlexiType(it) {
+  return FLEXI_TYPES.find(f => it.flexiType === f.id);
+}
+function isFlexiLenMode(it) {
+  const ft = getFlexiType(it);
+  return ft && (ft.lenMode === 'half' || ft.lenMode === 'free');
+}
+
+// フレキの総m数
+function getFlexiTotalM(id) {
+  const fs = flexiStock[id] || { byLen:{} };
+  return Object.entries(fs.byLen||{}).reduce((sum,[len,cnt])=>sum+parseFloat(len)*cnt, 0);
+}
+// フレキの総本数（長さ管理品）
+function getFlexiTotalQty(id) {
+  const fs = flexiStock[id] || { byLen:{} };
+  return Object.values(fs.byLen||{}).reduce((s,v)=>s+v, 0);
+}
+
+// スパイラルの総メートル数
+function getSpiralTotalM(id) {
+  const s = spiralStock[id] || { qty2m:0, qty4m:0, qtyHalfM:0 };
+  return (s.qty2m||0)*2 + (s.qty4m||0)*4 + (s.qtyHalfM||0);
+}
+
+// 材質の優先順位
+const MATERIAL_ORDER = { '亜鉛':0, 'ガルバ':1, 'SUS':2, '塩ビ':3 };
+
+// 品名からφサイズを抽出
+function extractSize(name) {
+  const m = name.match(/φ(\d+)/);
+  return m ? parseInt(m[1]) : 9999;
+}
+
+// 品名から角度を抽出（エルボ用）
+function extractAngle(name) {
+  if (name.includes('90')) return 0;
+  if (name.includes('45')) return 1;
+  return 2;
+}
+
+// グループ内の品目をソート
+function sortItems(items) {
+  return [...items].sort((a, b) => {
+    // エルボは角度優先（90°/45°グループ内でサイズ順）
+    if ((a.group === 'elbow90' || a.group === 'elbow45') &&
+        (b.group === 'elbow90' || b.group === 'elbow45')) {
+      const angleDiff = extractAngle(a.name) - extractAngle(b.name);
+      if (angleDiff !== 0) return angleDiff;
+    }
+    // 材質順
+    const matA = MATERIAL_ORDER[a.material] ?? 0;
+    const matB = MATERIAL_ORDER[b.material] ?? 0;
+    if (matA !== matB) return matA - matB;
+    // サイズ昇順
+    return extractSize(a.name) - extractSize(b.name);
+  });
+}
+
+function getOrderedItems() {
+  const all = getAllItemsRaw();
+  // ドラッグで並び替えた場合はそちら優先
+  if (itemOrder.length) {
+    const ordered = itemOrder.map(id => all.find(it=>it.id===id)).filter(Boolean);
+    const rest = sortItems(all.filter(it=>!itemOrder.includes(it.id)));
+    return [...ordered, ...rest];
+  }
+  // デフォルトは自動ソート
+  return sortItems(all);
+}
+
+function getAllItemsRaw() {
+  return customItems.map(it => {
+    if (it.group === 'spiral') {
+      const s = spiralStock[it.id] || { qty2m:0, qty4m:0, qtyHalfM:0 };
+      return { ...it, qty: (s.qty2m||0)+(s.qty4m||0)+(s.qtyHalfM>0?1:0), spiralStock: s };
+    }
+    if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+      return { ...it, qty: getFlexiTotalQty(it.id), flexiStockData: flexiStock[it.id]||{byLen:{}} };
+    }
+    return it;
+  });
+}
+
+function getAllItems() { return getOrderedItems(); }
+
+function groupById(id) { return getGroups().find(g=>g.id===id) || { label:id, icon:'📦', color:'#8b90a8' }; }
+
+function save() {
+  localStorage.setItem('dv3_custom_groups', JSON.stringify(customGroups));
+  localStorage.setItem('dv3_custom_items',  JSON.stringify(customItems));
+  localStorage.setItem('dv3_stock',         JSON.stringify(stockOverlay));
+  localStorage.setItem('dv3_spiral',        JSON.stringify(spiralStock));
+  localStorage.setItem('dv3_flexi',         JSON.stringify(flexiStock));
+  localStorage.setItem('dv3_history',       JSON.stringify(history));
+  localStorage.setItem('dv3_group_order',   JSON.stringify(groupOrder));
+  localStorage.setItem('dv3_item_order',    JSON.stringify(itemOrder));
+}
+
+function statusColor(it) {
+  if (it.qty <= 0)        return { color:'#ef4444', label:'欠品' };
+  if (it.qty < it.minQty) return { color:'#eab308', label:'残少' };
+  return                         { color:'#22c55e', label:'正常' };
+}
+
+// ══════════════════════════════════════════════
+//  タブ
+// ══════════════════════════════════════════════
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i) =>
+    t.classList.toggle('active', ['list','move','site','history','summary','settings'][i]===tab));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+tab).classList.add('active');
+  if (tab==='move')     { populateMoveCat(); renderNoteTags(); }
+  if (tab==='site')     initSiteTab();
+  if (tab==='history')  { populateHistCatFilter(); renderHistory(); }
+  if (tab==='summary')  renderSummary();
+  if (tab==='settings') { renderCatList(); initPrintSettings(); initQrSettings(); }
+}
+
+// ══════════════════════════════════════════════
+//  在庫一覧
+// ══════════════════════════════════════════════
+let activeGroupFilter = 'all';
+
+function renderGroupChips() {
+  const items = getAllItems();
+  const used = [...new Set(items.map(i=>i.group))];
+  const chips = [{ id:'all', label:'すべて', icon:'📦', color:'#f97316' }]
+    .concat(getGroups().filter(g=>used.includes(g.id)));
+  document.getElementById('groupChips').innerHTML = chips.map(g =>
+    `<div class="group-chip ${activeGroupFilter===g.id?'active':''}" onclick="setGroupFilter('${g.id}')">${g.icon} ${g.label}</div>`
+  ).join('');
+}
+
+function setGroupFilter(gid) { activeGroupFilter=gid; renderList(); }
+
+function renderList() {
+  renderGroupChips();
+  const q = (document.getElementById('searchInput').value||'').toLowerCase();
+  const hideZero = document.getElementById('hideZeroToggle')?.checked || false;
+  const allItems = getAllItems();
+  const filtered = allItems.filter(it => {
+    const mq = it.name.toLowerCase().includes(q)||(it.code||'').toLowerCase().includes(q);
+    const mg = activeGroupFilter==='all'||it.group===activeGroupFilter;
+    const mz = !hideZero || it.qty > 0;
+    return mq && mg && mz;
+  });
+
+  const alerts = allItems.filter(it=>it.qty>0 && it.qty<it.minQty);
+  const outOfStock = allItems.filter(it=>it.qty<=0);
+  let alertHTML = '';
+  if (outOfStock.length) alertHTML += `<div class="alert-bar">🔴 欠品: ${outOfStock.slice(0,3).map(a=>a.name).join('、')}${outOfStock.length>3?` 他${outOfStock.length-3}件`:''}</div>`;
+  if (alerts.length)     alertHTML += `<div class="alert-bar">⚠️ 在庫少: ${alerts.slice(0,3).map(a=>a.name).join('、')}${alerts.length>3?` 他${alerts.length-3}件`:''}</div>`;
+  document.getElementById('alertArea').innerHTML = alertHTML;
+
+  const el = document.getElementById('itemList');
+  if (!filtered.length) { el.innerHTML=`<div class="empty-state"><div class="emoji">📭</div><p>品目がありません</p></div>`; return; }
+
+  if (activeGroupFilter==='all' && !q) {
+    const grouped = {};
+    filtered.forEach(it => (grouped[it.group]=grouped[it.group]||[]).push(it));
+    // 常に全グループ表示（追加登録グループも空でも表示）
+    const ADD_ONLY_GROUPS = ['elbow90','elbow45','branch','r_pipe','nipple','collar','cap'];
+    el.innerHTML = getGroups().filter(g=>grouped[g.id]||ADD_ONLY_GROUPS.includes(g.id)).map(g => {
+      const gItems = grouped[g.id] || [];
+      const guideMap = {
+        elbow90: '＋ 追加ボタンからサイズ指定で登録できます',
+        elbow45: '＋ 追加ボタンからサイズ指定で登録できます',
+        branch:  '＋ 追加ボタンから T管・RT管・Y管・RY管・ピンキーをサイズ指定で登録できます',
+        r_pipe:  '＋ 追加ボタンから 主管φ×枝管φ のサイズ指定で登録できます',
+        nipple:  '＋ 追加ボタンからサイズ指定で登録できます',
+        collar:  '＋ 追加ボタンからサイズ指定で登録できます',
+        cap:     '＋ 追加ボタンからサイズ指定で登録できます',
+      };
+      const emptyMsg = guideMap[g.id] && gItems.length===0
+        ? `<div style="padding:6px 14px 12px;font-size:12px;color:var(--text2);">${guideMap[g.id]}</div>`
+        : '';
+      return `<div class="group-header"><div class="group-dot" style="background:${g.color}"></div>
+       <span class="group-label">${g.icon} ${g.label}</span>
+       <span class="group-count">${gItems.length}品目</span></div>
+       ${emptyMsg}
+       <div class="card-grid">${gItems.map(it=>cardHTML(it,g)).join('')}</div>`;
+    }).join('');
+  } else {
+    el.innerHTML = `<div class="card-grid">${filtered.map(it=>cardHTML(it,groupById(it.group))).join('')}</div>`;
+  }
+}
+
+const MATERIAL_COLOR = { 'ガルバ':'#0ea5e9', 'SUS':'#a855f7', '塩ビ':'#f97316', '亜鉛':null };
+
+function materialBadge(material) {
+  if (!material || material === '亜鉛') return '';
+  const color = MATERIAL_COLOR[material] || '#8b90a8';
+  return `<span style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;background:${color}22;color:${color};font-family:var(--mono);margin-left:4px;">${material}</span>`;
+}
+
+function cardHTML(it, g) {
+  const s = statusColor(it);
+  let qtyArea;
+  if (it.group === 'spiral') {
+    const ss = it.spiralStock || { qty2m:0, qty4m:0, qtyHalfM:0 };
+    const totalM = getSpiralTotalM(it.id);
+    const parts = [];
+    if (ss.qty2m>0)    parts.push(`2m×${ss.qty2m}`);
+    if (ss.qty4m>0)    parts.push(`4m×${ss.qty4m}`);
+    if (ss.qtyHalfM>0) parts.push(`半端${ss.qtyHalfM}m`);
+    const detail = parts.length ? parts.join(' / ') : '在庫なし';
+    qtyArea = `
+      <div class="qty">${totalM.toFixed(1)}<span class="qty-unit">m</span></div>
+      <div style="font-size:9px;color:var(--text2);font-family:var(--mono);margin-top:2px;text-align:right;">${detail}</div>
+      <div><span class="status-dot" style="background:${s.color}"></span><span class="status-label" style="color:${s.color}">${s.label}</span></div>`;
+  } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+    const fs = it.flexiStockData || { byLen:{} };
+    const totalM = getFlexiTotalM(it.id);
+    const totalQty = getFlexiTotalQty(it.id);
+    const parts = Object.entries(fs.byLen||{}).filter(([,v])=>v>0).map(([len,cnt])=>`${len}m×${cnt}`);
+    const detail = parts.length ? parts.join(' / ') : '在庫なし';
+    qtyArea = `
+      <div class="qty">${totalM.toFixed(1)}<span class="qty-unit">m</span></div>
+      <div style="font-size:9px;color:var(--text2);font-family:var(--mono);margin-top:2px;text-align:right;">${detail}</div>
+      <div><span class="status-dot" style="background:${s.color}"></span><span class="status-label" style="color:${s.color}">${s.label}</span></div>`;
+  } else {
+    qtyArea = `
+      <div class="qty">${it.qty}<span class="qty-unit">${it.unit}</span></div>
+      <div><span class="status-dot" style="background:${s.color}"></span><span class="status-label" style="color:${s.color}">${s.label}</span></div>`;
+  }
+  return `<div class="item-card" draggable="true" data-id="${it.id}"
+    ondragstart="onItemDragStart(event,${it.id})"
+    ondragover="onItemDragOver(event)"
+    ondragleave="onItemDragLeave(event)"
+    ondrop="onItemDrop(event,${it.id})"
+    ondragend="onItemDragEnd(event)"
+    style="border-left:3px solid ${g.color}">
+    <div class="drag-handle" onclick="event.stopPropagation()">⠿</div>
+    <div class="item-icon" style="background:${g.color}22" onclick="showDetail(${it.id},${!!it.fixed})">${g.icon}</div>
+    <div class="item-info" onclick="showDetail(${it.id},${!!it.fixed})">
+      <div class="item-name">${it.name}${materialBadge(it.material)}</div>
+      <div class="item-meta">${it.code||'-'} ／ 最小:${it.minQty}${it.group==='spiral'||(isFlexiGroup(it.group)&&isFlexiLenMode(it))?'m':it.unit}</div>
+    </div>
+    <div class="item-right" onclick="showDetail(${it.id},${!!it.fixed})">${qtyArea}</div>
+  </div>`;
+}
+
+// ══════════════════════════════════════════════
+//  品目追加
+// ══════════════════════════════════════════════
+
+const DUCT_SIZES = [];
+for (let s=75; s<=500; s+=25) DUCT_SIZES.push(s);
+
+const SIZE_GROUPS = ['spiral','elbow90','elbow45','branch','r_pipe','nipple','collar','cap','steel_16t'];
+const SP_GROUPS   = ['elbow90','elbow45','branch','r_pipe','collar','cap','kinami','steel_16t','damper']; // SPチェックを表示するグループ
+const GROUP_PREFIX = {
+  spiral:'スパイラルダクト', elbow90:'エルボ 90°', elbow45:'エルボ 45°', r_pipe:'R管',
+  nipple:'ニップル', collar:'カラー', cap:'キャップ', steel_16t:'1.6t',
+};
+const CODE_BASE = { spiral:'SD', elbow90:'EL90', elbow45:'EL45', branch:'TB', r_pipe:'RP', nipple:'NP', collar:'CL', cap:'CP', steel_16t:'ST16' };
+const BRANCH_2S = ['T管','Y管'];
+const BRANCH_3S = ['RT管','RY管'];
+
+function buildSizeOptions() {
+  return `<option value="">── 選択 ──</option>` +
+    DUCT_SIZES.map(s=>`<option value="${s}">φ${s}</option>`).join('') +
+    `<option value="custom">その他（任意）</option>`;
+}
+
+function setupBranchSelect(selId, customId) {
+  const sel = document.getElementById(selId);
+  const cus = document.getElementById(customId);
+  sel.innerHTML = buildSizeOptions();
+  sel.onchange = () => {
+    cus.style.display = sel.value === 'custom' ? '' : 'none';
+    if (sel.value !== 'custom') cus.value = '';
+    buildBranchName();
+  };
+  cus.style.display = 'none';
+  cus.value = '';
+}
+
+function getBranchSize(selId, customId) {
+  const sel = document.getElementById(selId);
+  const cus = document.getElementById(customId);
+  if (sel.value === 'custom') return parseInt(cus.value)||null;
+  if (sel.value) return parseInt(sel.value);
+  return null;
+}
+
+function onGroupChange() {
+  const gid = document.getElementById('newItemGroup').value;
+  const isBranch = gid === 'branch';
+  const isRpipe  = gid === 'r_pipe';
+  const isFlexi = isFlexiGroup(gid);
+  const showSize = SIZE_GROUPS.includes(gid) && !isBranch && !isRpipe && !isFlexi;
+  const showSP   = SP_GROUPS.includes(gid);
+
+  document.getElementById('branchTypeBlock').style.display = isBranch ? '' : 'none';
+  document.getElementById('rpipeBlock').style.display      = isRpipe  ? '' : 'none';
+  document.getElementById('flexiBlock').style.display      = isFlexi  ? '' : 'none';
+  document.getElementById('sizeBlock').style.display       = showSize ? '' : 'none';
+  document.getElementById('spBlock').style.display         = showSP   ? '' : 'none';
+  document.getElementById('nameBlock').style.display       = (showSize || isBranch || isRpipe || isFlexi) ? 'none' : '';
+
+  // SPチェックをリセット
+  const spCheck = document.getElementById('spCheck');
+  if (spCheck) spCheck.checked = false;
+
+  if (isBranch) {
+    onBranchTypeChange();
+  } else if (isRpipe) {
+    setupBranchSelect('rpipeS1','rpipeS1c');
+    setupBranchSelect('rpipeS2','rpipeS2c');
+    document.getElementById('newName').value = '';
+    document.getElementById('newCode').value = '';
+  } else if (isFlexi) {
+    onFlexiTypeChange();
+  } else if (showSize) {
+    document.getElementById('sizeSelect').innerHTML = buildSizeOptions();
+    document.getElementById('sizeCustomBlock').style.display = 'none';
+    document.getElementById('newName').value = '';
+    document.getElementById('newCode').value = '';
+  }
+}
+
+function onFlexiTypeChange() {
+  // グループに応じて種別を絞り込む
+  const gid = document.getElementById('newItemGroup').value;
+  const typeSelect = document.getElementById('flexiType');
+  const GROUP_TO_TYPES = {
+    flexi_hoton:  ['hoton'],
+    flexi_deck:   ['deck'],
+    flexi_alumi:  ['alumi'],
+    flexi_tairon: ['tairon','shutter'],
+    flexi_other:  ['alumi','hoton','deck','tairon','shutter'],
+    flexi:        ['alumi','hoton','deck','tairon','shutter'],
+  };
+  const allowed = GROUP_TO_TYPES[gid] || FLEXI_TYPES.map(f=>f.id);
+  const filtered = FLEXI_TYPES.filter(f=>allowed.includes(f.id));
+  typeSelect.innerHTML = filtered.map(f=>`<option value="${f.id}">${f.label}</option>`).join('');
+
+  const sel = document.getElementById('flexiSize');
+  sel.innerHTML = buildSizeOptions();
+  sel.onchange = () => {
+    const custom = document.getElementById('flexiSizeCustom');
+    custom.style.display = sel.value === 'custom' ? '' : 'none';
+    if (sel.value !== 'custom') { custom.value=''; buildFlexiName(); }
+    else buildFlexiName();
+  };
+  document.getElementById('flexiSizeCustom').style.display = 'none';
+  document.getElementById('flexiSizeCustom').value = '';
+  buildFlexiName();
+}
+
+function buildFlexiName() {
+  const typeId = document.getElementById('flexiType').value;
+  const ft = FLEXI_TYPES.find(f=>f.id===typeId);
+  const sel = document.getElementById('flexiSize');
+  const customInput = document.getElementById('flexiSizeCustom');
+  let size = sel.value === 'custom' ? parseInt(customInput.value)||null : parseInt(sel.value)||null;
+  if (!size) { document.getElementById('newName').value=''; document.getElementById('newCode').value=''; return; }
+  document.getElementById('newName').value = `${ft.label} φ${size}`;
+  document.getElementById('newCode').value = `${typeId.toUpperCase()}-${size}`;
+}
+
+function addItem() {
+  const gid = document.getElementById('newItemGroup').value;
+  const isBranch = gid === 'branch';
+  const isRpipe  = gid === 'r_pipe';
+  const isFlexi = isFlexiGroup(gid);
+  const showSize = SIZE_GROUPS.includes(gid) && !isBranch && !isRpipe && !isFlexi;
+  const name = document.getElementById('newName').value.trim();
+  if ((showSize || isBranch || isRpipe || isFlexi) && !name) { alert('サイズ・種別を選択してください'); return; }
+  if (!showSize && !isBranch && !isRpipe && !isFlexi && !name) { alert('品名を入力してください'); return; }
+  const code   = document.getElementById('newCode').value.trim();
+  const material = document.getElementById('newMaterial').value || '亜鉛';
+  const unit   = isFlexi ? FLEXI_TYPES.find(f=>f.id===document.getElementById('flexiType')?.value)?.unit||'本'
+                         : document.getElementById('newUnit').value.trim()||'個';
+  const qty    = parseInt(document.getElementById('newQty').value)||0;
+  const minQty = parseInt(document.getElementById('newMin').value)||5;
+  const flexiTypeId = isFlexi ? document.getElementById('flexiType').value : undefined;
+  customItems.push({ id:Date.now() + Math.floor(Math.random() * 1e9), group:gid, name, code, material, unit, qty, minQty, fixed:false,
+    ...(flexiTypeId ? { flexiType: flexiTypeId } : {}) });
+  save();
+  document.getElementById('addItemModal').classList.remove('show');
+  renderList();
+}
+
+function onBranchTypeChange() {
+  const type = document.getElementById('branchType').value;
+  const is2 = BRANCH_2S.includes(type);
+  const is3 = BRANCH_3S.includes(type);
+  document.getElementById('branchSize2').style.display = is2 ? '' : 'none';
+  document.getElementById('branchSize3').style.display = is3 ? '' : 'none';
+  if (is2) {
+    setupBranchSelect('branchS1','branchS1c');
+    setupBranchSelect('branchS2','branchS2c');
+  } else if (is3) {
+    setupBranchSelect('branchR1','branchR1c');
+    setupBranchSelect('branchR2','branchR2c');
+    setupBranchSelect('branchR3','branchR3c');
+  }
+  document.getElementById('newName').value = '';
+  document.getElementById('newCode').value = '';
+}
+
+function buildBranchName() {
+  const type = document.getElementById('branchType').value;
+  const is2 = BRANCH_2S.includes(type);
+  const sizes = is2
+    ? [getBranchSize('branchS1','branchS1c'), getBranchSize('branchS2','branchS2c')]
+    : [getBranchSize('branchR1','branchR1c'), getBranchSize('branchR2','branchR2c'), getBranchSize('branchR3','branchR3c')];
+  if (sizes.some(s=>!s)) {
+    document.getElementById('newName').value = '';
+    document.getElementById('newCode').value = '';
+    return;
+  }
+  const sp = isSPChecked();
+  const sizeStr = sizes.map(s=>`φ${s}`).join('×');
+  const codeType = type.replace('管','');
+  document.getElementById('newName').value = `${type} ${sizeStr}${sp ? ' SP' : ''}`;
+  document.getElementById('newCode').value = `${codeType}-${sizes.join('-')}${sp ? '-SP' : ''}`;
+}
+
+function buildRpipeName() {
+  const s1 = getBranchSize('rpipeS1','rpipeS1c');
+  const s2 = getBranchSize('rpipeS2','rpipeS2c');
+  if (!s1 || !s2) {
+    document.getElementById('newName').value = '';
+    document.getElementById('newCode').value = '';
+    return;
+  }
+  const sp = isSPChecked();
+  document.getElementById('newName').value = `R管 φ${s1}×φ${s2}${sp ? ' SP' : ''}`;
+  document.getElementById('newCode').value = `RP-${s1}-${s2}${sp ? '-SP' : ''}`;
+}
+
+function onSizeSelect() {
+  const val = document.getElementById('sizeSelect').value;
+  const gid = document.getElementById('newItemGroup').value;
+  const customBlock = document.getElementById('sizeCustomBlock');
+  if (val === 'custom') {
+    customBlock.style.display = '';
+    document.getElementById('sizeCustom').value = '';
+    document.getElementById('newName').value = '';
+    document.getElementById('newCode').value = '';
+  } else if (val) {
+    customBlock.style.display = 'none';
+    applyNameCode(gid, parseInt(val));
+  } else {
+    customBlock.style.display = 'none';
+    document.getElementById('newName').value = '';
+    document.getElementById('newCode').value = '';
+  }
+}
+
+function onSizeCustomInput() {
+  const val = parseInt(document.getElementById('sizeCustom').value);
+  const gid = document.getElementById('newItemGroup').value;
+  if (val > 0) applyNameCode(gid, val);
+}
+
+function isSPChecked() {
+  const el = document.getElementById('spCheck');
+  return el && el.checked;
+}
+
+function onSpCheckChange() {
+  const gid = document.getElementById('newItemGroup').value;
+  // branch / r_pipe は buildBranchName / buildRpipeName で再生成
+  if (gid === 'branch') { buildBranchName(); return; }
+  if (gid === 'r_pipe') { buildRpipeName(); return; }
+  // サイズ選択済みの場合は applyNameCode で再生成
+  const sel = document.getElementById('sizeSelect');
+  const custom = document.getElementById('sizeCustom');
+  const size = sel && sel.value !== 'custom' && sel.value ? parseInt(sel.value)
+             : custom && custom.value ? parseInt(custom.value) : null;
+  if (size) applyNameCode(gid, size);
+}
+
+function applyNameCode(gid, size) {
+  const sp = isSPChecked() && SP_GROUPS.includes(gid);
+  const prefix = GROUP_PREFIX[gid] || groupById(gid).label;
+  document.getElementById('newName').value = `${prefix} φ${size}${sp ? ' SP' : ''}`;
+  document.getElementById('newCode').value = `${CODE_BASE[gid]||'IT'}-${size}${sp ? '-SP' : ''}`;
+}
+
+function showAddItemModal() {
+  document.getElementById('newItemGroup').innerHTML = getGroups().map(g=>`<option value="${g.id}">${g.icon} ${g.label}</option>`).join('');
+  document.getElementById('newName').value='';
+  document.getElementById('newCode').value='';
+  document.getElementById('newUnit').value='';
+  document.getElementById('newQty').value=0;
+  document.getElementById('newMin').value=5;
+  document.getElementById('newMaterial').value='亜鉛';
+  onGroupChange();
+  document.getElementById('addItemModal').classList.add('show');
+}
+
+// ══════════════════════════════════════════════
+//  詳細モーダル
+// ══════════════════════════════════════════════
+let adjTemp = {};
+function showDetail(id, isFixed) {
+  const it = getAllItems().find(x=>x.id===id); if(!it) return;
+  const s=statusColor(it), g=groupById(it.group);
+  const delBtn = `<button class="submit-btn" onclick="deleteItem(${id})" style="background:var(--red);margin-top:8px;">🗑 削除</button>`;
+
+  let stockSection;
+  if (it.group === 'spiral') {
+    const ss = spiralStock[id] || { qty2m:0, qty4m:0, qtyHalfM:0 };
+    const totalM = getSpiralTotalM(id);
+    adjTemp[id] = { qty2m: ss.qty2m||0, qty4m: ss.qty4m||0, qtyHalfM: ss.qtyHalfM||0 };
+    stockSection = `
+      <div class="detail-row"><span class="d-label">合計</span><span class="d-value" style="color:${s.color}">${totalM.toFixed(1)} m</span></div>
+      <div class="detail-row"><span class="d-label">2m 本数</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty2m',-1)">−</button>
+          <span id="adj2m-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${ss.qty2m||0}</span>
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty2m',1)">＋</button>
+          <span style="font-size:11px;color:var(--text2);">本</span>
+        </div>
+      </div>
+      <div class="detail-row"><span class="d-label">4m 本数</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty4m',-1)">−</button>
+          <span id="adj4m-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${ss.qty4m||0}</span>
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty4m',1)">＋</button>
+          <span style="font-size:11px;color:var(--text2);">本</span>
+        </div>
+      </div>
+      <div class="detail-row"><span class="d-label">半端</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input type="number" id="adjHalf-${id}" min="0" step="0.1"
+            style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:14px;font-family:var(--mono);"
+            value="${(ss.qtyHalfM||0).toFixed(1)}" oninput="adjTemp[${id}].qtyHalfM=parseFloat(this.value)||0">
+          <span style="font-size:11px;color:var(--text2);">m</span>
+        </div>
+      </div>
+      <button class="submit-btn" onclick="saveAdjustSpiral(${id})" style="background:#6366f1;margin-top:12px;">調整を保存</button>`;
+  } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+    const fs = flexiStock[id] || { byLen:{} };
+    const totalM = getFlexiTotalM(id);
+    const rows = Object.entries(fs.byLen||{}).filter(([,v])=>v>0)
+      .sort(([a],[b])=>parseFloat(a)-parseFloat(b))
+      .map(([len,cnt])=>`
+        <div class="detail-row">
+          <span class="d-label">${len}m</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="adj-btn" style="width:32px;height:32px;font-size:16px;"
+              onclick="adjFlexiLen(${id},'${len}',-1)">−</button>
+            <span id="adjfl-${id}-${len.replace('.','_')}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${cnt}</span>
+            <button class="adj-btn" style="width:32px;height:32px;font-size:16px;"
+              onclick="adjFlexiLen(${id},'${len}',1)">＋</button>
+            <span style="font-size:11px;color:var(--text2);">本</span>
+          </div>
+        </div>`).join('');
+    adjTemp[id] = JSON.parse(JSON.stringify(fs.byLen||{}));
+    stockSection = `
+      <div class="detail-row"><span class="d-label">合計</span><span class="d-value" style="color:${s.color}">${totalM.toFixed(1)} m</span></div>
+      ${rows || `<div style="padding:10px 0;font-size:12px;color:var(--text2);">在庫なし</div>`}
+      <button class="submit-btn" onclick="saveAdjustFlexi(${id})" style="background:#6366f1;margin-top:12px;">調整を保存</button>`;
+  } else {
+    adjTemp[id] = it.qty;
+    stockSection = `
+      <div class="detail-row"><span class="d-label">現在在庫</span><span class="d-value" style="color:${s.color}">${it.qty} ${it.unit}</span></div>
+      <div class="detail-row"><span class="d-label">最小在庫</span><span class="d-value">${it.minQty} ${it.unit}</span></div>
+      <div class="detail-row"><span class="d-label">ステータス</span><span class="tag" style="background:${s.color}22;color:${s.color}">${s.label}</span></div>
+      <p style="font-size:11px;color:var(--text2);margin-top:14px;margin-bottom:7px;">在庫を直接調整</p>
+      <div class="qty-adj">
+        <button class="adj-btn" onclick="adjQty(${id},-1)">−</button>
+        <div class="adj-display" id="adjVal-${id}">${it.qty}</div>
+        <button class="adj-btn" onclick="adjQty(${id},1)">＋</button>
+      </div>
+      <button class="submit-btn" onclick="saveAdjust(${id},${isFixed})" style="background:#6366f1">調整を保存</button>`;
+  }
+
+  document.getElementById('detailContent').innerHTML=`
+    <div class="modal-handle"></div>
+    <div class="group-badge" style="background:${g.color}22;color:${g.color}">${g.icon} ${g.label}</div>
+    <h2>${it.name}</h2>
+    <div class="detail-row"><span class="d-label">品番・規格</span><span class="d-value">${it.code||'-'}</span></div>
+    <div class="detail-row"><span class="d-label">材質</span>
+      <select id="detailMaterial" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);font-size:13px;">
+        ${['亜鉛','ガルバ','SUS','塩ビ'].map(m=>`<option value="${m}" ${(it.material||'亜鉛')===m?'selected':''}>${m}</option>`).join('')}
+      </select>
+    </div>
+    ${stockSection}
+    <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+      <button class="btn btn-ghost" style="width:100%;margin-bottom:6px;" onclick="showEditFields(${id})">✏️ 品目情報を編集</button>
+      <div id="editFieldsArea-${id}" style="display:none;">
+        <div class="edit-row"><span class="d-label">品名</span><input class="edit-field-inline" id="editName-${id}" value="${it.name.replace(/"/g,'&quot;')}"></div>
+        <div class="edit-row"><span class="d-label">品番</span><input class="edit-field-inline" id="editCode-${id}" value="${(it.code||'').replace(/"/g,'&quot;')}"></div>
+        <div class="edit-row"><span class="d-label">最小在庫</span><input class="edit-field-inline" type="number" id="editMin-${id}" value="${it.minQty}" min="0" style="width:80px;"></div>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button class="edit-save-btn" style="flex:1;" onclick="saveEditFields(${id})">💾 保存</button>
+          <button class="edit-cancel-btn" onclick="document.getElementById('editFieldsArea-${id}').style.display='none'">キャンセル</button>
+        </div>
+      </div>
+    </div>
+    ${delBtn}
+  `;
+  document.getElementById('detailModal').classList.add('show');
+}
+
+function showEditFields(id) {
+  const area = document.getElementById('editFieldsArea-'+id);
+  if (area) area.style.display = area.style.display==='none' ? '' : 'none';
+}
+
+function saveEditFields(id) {
+  const ci = customItems.find(x=>x.id===id);
+  if (!ci) return;
+  const name = document.getElementById('editName-'+id)?.value.trim();
+  const code = document.getElementById('editCode-'+id)?.value.trim();
+  const min  = parseInt(document.getElementById('editMin-'+id)?.value)||0;
+  const matEl = document.getElementById('detailMaterial');
+  if (!name) { alert('品名を入力してください'); return; }
+  ci.name   = name;
+  ci.code   = code;
+  ci.minQty = min;
+  if (matEl) ci.material = matEl.value;
+  save();
+  document.getElementById('detailModal').classList.remove('show');
+  renderList();
+  alert('✅ 品目情報を更新しました');
+}
+
+function adjSpiral(id, key, delta) {
+  if (!adjTemp[id]) adjTemp[id]={ qty2m:0, qty4m:0, qtyHalfM:0 };
+  adjTemp[id][key] = Math.max(0, (adjTemp[id][key]||0) + delta);
+  const elId = key==='qty2m' ? `adj2m-${id}` : `adj4m-${id}`;
+  document.getElementById(elId).textContent = adjTemp[id][key];
+}
+
+function saveAdjustSpiral(id) {
+  const t = adjTemp[id]; if(!t) return;
+  const half = parseFloat(document.getElementById(`adjHalf-${id}`)?.value)||0;
+  t.qtyHalfM = half;
+  // 材質保存
+  const matEl = document.getElementById('detailMaterial');
+  const ci = customItems.find(x=>x.id===id);
+  if (ci && matEl) ci.material = matEl.value;
+  const old = spiralStock[id] || { qty2m:0, qty4m:0, qtyHalfM:0 };
+  spiralStock[id] = { qty2m: t.qty2m, qty4m: t.qty4m, qtyHalfM: t.qtyHalfM };
+  const oldM = (old.qty2m||0)*2+(old.qty4m||0)*4+(old.qtyHalfM||0);
+  const newM = t.qty2m*2+t.qty4m*4+t.qtyHalfM;
+  const diffM = newM - oldM;
+  if (diffM!==0) {
+    const it = getAllItems().find(x=>x.id===id);
+    history.unshift({id:Date.now(),itemId:id,itemName:it?.name||'',group:'spiral',
+      type:diffM>0?'in':'out', qty:Math.abs(diffM), qtyUnit:'m',
+      date:new Date().toISOString().slice(0,10), note:'手動調整'});
+  }
+  save(); adjTemp={};
+  document.getElementById('detailModal').classList.remove('show');
+  renderList();
+}
+
+function adjFlexiLen(id, len, delta) {
+  if (!adjTemp[id]) adjTemp[id] = {};
+  adjTemp[id][len] = Math.max(0, (adjTemp[id][len]||0) + delta);
+  const elId = `adjfl-${id}-${len.replace('.','_')}`;
+  const el = document.getElementById(elId);
+  if (el) el.textContent = adjTemp[id][len];
+}
+
+function saveAdjustFlexi(id) {
+  const it = getAllItems().find(x=>x.id===id);
+  // 材質保存
+  const matEl = document.getElementById('detailMaterial');
+  const ci = customItems.find(x=>x.id===id);
+  if (ci && matEl) ci.material = matEl.value;
+  const oldByLen = (flexiStock[id]||{byLen:{}}).byLen||{};
+  const newByLen = { ...adjTemp[id] };
+  // 0本削除
+  Object.keys(newByLen).forEach(k=>{ if(newByLen[k]<=0) delete newByLen[k]; });
+  flexiStock[id] = { byLen: newByLen };
+  const oldM = Object.entries(oldByLen).reduce((s,[l,c])=>s+parseFloat(l)*c,0);
+  const newM = Object.entries(newByLen).reduce((s,[l,c])=>s+parseFloat(l)*c,0);
+  const diffM = newM - oldM;
+  if (diffM!==0) {
+    history.unshift({id:Date.now(), itemId:id, itemName:it?.name||'', group: it?.group||'flexi_other',
+      type:diffM>0?'in':'out', qty:Math.abs(diffM), qtyUnit:'m',
+      date:new Date().toISOString().slice(0,10), note:'手動調整'});
+  }
+  save(); adjTemp={};
+  document.getElementById('detailModal').classList.remove('show');
+  renderList();
+}
+
+
+function adjQty(id, delta) {
+  adjTemp[id]=Math.max(0,(adjTemp[id]??0)+delta);
+  document.getElementById('adjVal-'+id).textContent=adjTemp[id];
+}
+function saveAdjust(id, isFixed) {
+  const it=getAllItems().find(x=>x.id===id);
+  const nq=adjTemp[id]??it.qty, diff=nq-it.qty;
+  const matEl = document.getElementById('detailMaterial');
+  const ci = customItems.find(x=>x.id===id);
+  if (ci && matEl) ci.material = matEl.value;
+  if (diff!==0) {
+    if (ci) ci.qty=nq;
+    history.unshift({ id:Date.now(), itemId:id, itemName:it.name, group:it.group, type:diff>0?'in':'out', qty:Math.abs(diff), date:new Date().toISOString().slice(0,10), note:'手動調整' });
+  }
+  save(); adjTemp={};
+  document.getElementById('detailModal').classList.remove('show');
+  renderList();
+}
+function deleteItem(id) {
+  if(!confirm('この品目を削除しますか？')) return;
+  customItems=customItems.filter(x=>x.id!==id); save();
+  document.getElementById('detailModal').classList.remove('show');
+  renderList();
+}
+
+// ══════════════════════════════════════════════
+//  入出庫
+// ══════════════════════════════════════════════
+let moveType='in';
+let selectedLen = null; // '2m' | '4m' | 'half'
+
+function setMoveType(t) {
+  moveType=t;
+  document.getElementById('btn-in').className ='type-btn'+(t==='in' ?' active-in':'');
+  document.getElementById('btn-out').className='type-btn'+(t==='out'?' active-out':'');
+}
+
+function populateMoveCat() {
+  const allItems=getAllItems();
+  const used=[...new Set(allItems.map(i=>i.group))];
+  document.getElementById('moveCat').innerHTML=getGroups().filter(g=>used.includes(g.id))
+    .map(g=>`<option value="${g.id}">${g.icon} ${g.label}</option>`).join('');
+  populateMoveItems();
+}
+
+function populateMoveItems() {
+  const gid=document.getElementById('moveCat').value;
+  const items = getAllItems().filter(it=>it.group===gid);
+  document.getElementById('moveItem').innerHTML=
+    items.map(it=>`<option value="${it.id}">${it.name} (在庫:${it.qty}${it.unit})</option>`).join('')
+    + `<option value="__new__">＋ 新規入力（未登録品目）</option>`;
+  onMoveItemChange();
+}
+
+function isSpiral(itemId) {
+  const it = getAllItems().find(x=>x.id==itemId);
+  return it && it.group === 'spiral';
+}
+function isFlexiLen(itemId) {
+  const it = getAllItems().find(x=>x.id==itemId);
+  return it && isFlexiGroup(it.group) && isFlexiLenMode(it);
+}
+
+// 保温フレキの長さ選択肢（0.5〜10m 0.5刻み）
+function buildFlexiLenOptions(mode) {
+  if (mode === 'half') {
+    let opts = `<option value="">── 選択 ──</option>`;
+    for (let m=0.5; m<=10; m+=0.5) opts += `<option value="${m}">${m}m</option>`;
+    opts += `<option value="custom">その他（任意）</option>`;
+    return opts;
+  }
+  // free: ドロップダウンなし→任意入力のみ
+  return null;
+}
+
+function onMoveItemChange() {
+  const val = document.getElementById('moveItem').value;
+  const isNew = val === '__new__';
+  document.getElementById('newItemInlineBlock').style.display = isNew ? '' : 'none';
+
+  if (isNew) {
+    document.getElementById('spiralLenBlock').style.display  = 'none';
+    document.getElementById('flexiLenBlock').style.display   = 'none';
+    document.getElementById('normalQtyBlock').style.display  = '';
+    selectedLen = null;
+    return;
+  }
+
+  const itemId = parseFloat(val);
+  const spiral = isSpiral(itemId);
+  const flexiLen = isFlexiLen(itemId);
+
+  document.getElementById('spiralLenBlock').style.display  = spiral    ? '' : 'none';
+  document.getElementById('flexiLenBlock').style.display   = flexiLen  ? '' : 'none';
+  document.getElementById('normalQtyBlock').style.display  = (spiral||flexiLen) ? 'none' : '';
+
+  if (spiral) {
+    setLen('2m');
+  } else if (flexiLen) {
+    const it = getAllItems().find(x=>x.id==itemId);
+    const ft = getFlexiType(it);
+    const sel = document.getElementById('flexiLenSelect');
+    const opts = buildFlexiLenOptions(ft?.lenMode);
+    if (opts) {
+      sel.style.display = '';
+      sel.innerHTML = opts;
+      document.getElementById('flexiLenCustomInput').style.display = 'none';
+    } else {
+      sel.style.display = 'none';
+      document.getElementById('flexiLenCustomInput').style.display = '';
+    }
+    document.getElementById('flexiSummaryBox').style.display = 'none';
+    document.getElementById('flexiQty').value = 1;
+  } else {
+    selectedLen = null;
+  }
+}
+
+function onFlexiLenChange() {
+  const val = document.getElementById('flexiLenSelect').value;
+  const customInput = document.getElementById('flexiLenCustomInput');
+  customInput.style.display = val === 'custom' ? '' : 'none';
+  if (val !== 'custom') customInput.value = '';
+  updateFlexiSummary();
+}
+
+function updateFlexiSummary() {
+  const sel = document.getElementById('flexiLenSelect');
+  const customInput = document.getElementById('flexiLenCustomInput');
+  const lenM = sel.value === 'custom' ? parseFloat(customInput.value)||0
+             : sel.style.display==='none' ? parseFloat(customInput.value)||0
+             : parseFloat(sel.value)||0;
+  const qty = parseInt(document.getElementById('flexiQty').value)||0;
+  const box = document.getElementById('flexiSummaryBox');
+  if (lenM>0 && qty>0) {
+    document.getElementById('flexiSummaryText').textContent = `${lenM}m × ${qty}本 ＝ 合計 ${(lenM*qty).toFixed(1)}m`;
+    box.style.display = '';
+  } else { box.style.display='none'; }
+}
+
+function setLen(val) {
+  selectedLen = val;
+  ['2m','4m','half'].forEach(k => {
+    const el = document.getElementById('len-'+k);
+    el.className = 'type-btn' + (k===val ? ' active-in' : '');
+  });
+  const customBlock = document.getElementById('lenCustomBlock');
+  customBlock.style.display = val==='half' ? '' : 'none';
+  if (val !== 'half') updateSpiralSummary();
+  else {
+    document.getElementById('spiralSummary').style.display = 'none';
+  }
+}
+
+function updateSpiralSummary() {
+  const qty = parseInt(document.getElementById('moveQty').value) || 0;
+  const lenM = selectedLen==='2m' ? 2 : selectedLen==='4m' ? 4 :
+    parseFloat(document.getElementById('lenCustom')?.value) || 0;
+  const total = (qty * lenM).toFixed(1);
+  const summaryEl = document.getElementById('spiralSummary');
+  const textEl = document.getElementById('spiralSummaryText');
+  if (qty > 0 && lenM > 0) {
+    textEl.textContent = `${lenM}m × ${qty}本 ＝ 合計 ${total}m`;
+    summaryEl.style.display = '';
+  } else {
+    summaryEl.style.display = 'none';
+  }
+}
+
+function submitMove() {
+  const moveItemVal = document.getElementById('moveItem').value;
+  const date = document.getElementById('moveDate').value || new Date().toISOString().slice(0,10);
+  const noteInput = document.getElementById('moveNote').value.trim();
+
+  // ── 新規品目登録 ──
+  if (moveItemVal === '__new__') {
+    const gid   = document.getElementById('moveCat').value;
+    const name  = document.getElementById('newInlineName').value.trim();
+    const code  = document.getElementById('newInlineCode').value.trim();
+    const unit  = document.getElementById('newInlineUnit').value.trim() || '個';
+    const qty   = parseInt(document.getElementById('moveQtyNormal').value) || 0;
+    if (!name) { alert('品名を入力してください'); return; }
+    if (!qty || qty <= 0) { alert('数量を入力してください'); return; }
+    const newId = Date.now() + Math.floor(Math.random() * 1e9);
+    const newQty = moveType === 'in' ? qty : 0; // 出庫の場合は在庫0から（新規なので）
+    customItems.push({ id:newId, group:gid, name, code, unit, qty:newQty, minQty:5, fixed:false });
+    history.unshift({ id:Date.now()+Math.random(), itemId:newId, itemName:name, group:gid,
+      type:moveType, qty, date, note:noteInput });
+    save();
+    document.getElementById('newInlineName').value = '';
+    document.getElementById('newInlineCode').value = '';
+    document.getElementById('newInlineUnit').value = '個';
+    document.getElementById('moveQtyNormal').value = 1;
+    document.getElementById('moveNote').value = '';
+    document.getElementById('newItemInlineBlock').style.display = 'none';
+    alert(`✅ 「${name}」を登録して${moveType==='in'?'入庫':'出庫'}しました`);
+    populateMoveCat();
+    renderList();
+    return;
+  }
+
+  const itemId = parseFloat(moveItemVal);
+  const it = getAllItems().find(x=>x.id==itemId);
+  if (!it) { alert('品目を選択してください'); return; }
+
+  let qty, note;
+
+  if (isSpiral(itemId)) {
+    qty = parseInt(document.getElementById('moveQty').value);
+    if (!qty || qty <= 0) { alert('本数を入力してください'); return; }
+    if (!selectedLen) { alert('長さを選択してください'); return; }
+
+    let lenM;
+    if (selectedLen==='2m') lenM=2;
+    else if (selectedLen==='4m') lenM=4;
+    else {
+      lenM = parseFloat(document.getElementById('lenCustom').value);
+      if (!lenM||lenM<=0) { alert('半端の長さを入力してください'); return; }
+    }
+
+    // 在庫確認（出庫時）
+    const ss = spiralStock[itemId] || { qty2m:0, qty4m:0, qtyHalfM:0 };
+    if (moveType==='out') {
+      if (selectedLen==='2m'  && (ss.qty2m||0) < qty)  { alert(`2m在庫不足 (現在: ${ss.qty2m||0}本)`); return; }
+      if (selectedLen==='4m'  && (ss.qty4m||0) < qty)  { alert(`4m在庫不足 (現在: ${ss.qty4m||0}本)`); return; }
+      if (selectedLen==='half'&& (ss.qtyHalfM||0) < lenM) { alert(`半端在庫不足 (現在: ${ss.qtyHalfM||0}m)`); return; }
+    }
+
+    // spiralStock更新
+    if (!spiralStock[itemId]) spiralStock[itemId]={ qty2m:0, qty4m:0, qtyHalfM:0 };
+    const sign = moveType==='in' ? 1 : -1;
+    if (selectedLen==='2m')   spiralStock[itemId].qty2m   = Math.max(0,(spiralStock[itemId].qty2m||0)  + sign*qty);
+    if (selectedLen==='4m')   spiralStock[itemId].qty4m   = Math.max(0,(spiralStock[itemId].qty4m||0)  + sign*qty);
+    if (selectedLen==='half') spiralStock[itemId].qtyHalfM= Math.max(0,(spiralStock[itemId].qtyHalfM||0)+sign*lenM);
+
+    const totalM = (selectedLen==='half' ? lenM : lenM*qty).toFixed(1);
+    const lenLabel = selectedLen==='half' ? `${lenM}m（半端）` : `${lenM}m`;
+    note = `${lenLabel} × ${selectedLen==='half'?'1本':qty+'本'} = ${totalM}m` + (noteInput?`　${noteInput}`:'');
+
+    history.unshift({id:Date.now(), itemId, itemName:it.name, group:'spiral',
+      type:moveType, qty: selectedLen==='half' ? lenM : qty,
+      qtyUnit: selectedLen==='half' ? 'm' : '本',
+      lenType: selectedLen, lenM, date, note});
+
+  } else if (isFlexiLen(itemId)) {
+    const sel = document.getElementById('flexiLenSelect');
+    const customInput = document.getElementById('flexiLenCustomInput');
+    const lenM = sel.value === 'custom' ? parseFloat(customInput.value)||0
+               : sel.style.display==='none' ? parseFloat(customInput.value)||0
+               : parseFloat(sel.value)||0;
+    qty = parseInt(document.getElementById('flexiQty').value)||0;
+    if (!lenM||lenM<=0) { alert('長さを選択または入力してください'); return; }
+    if (!qty||qty<=0)   { alert('本数を入力してください'); return; }
+    if (!flexiStock[itemId]) flexiStock[itemId] = { byLen:{} };
+    const key = String(lenM);
+    const cur = flexiStock[itemId].byLen[key]||0;
+    if (moveType==='out' && cur < qty) { alert(`在庫不足 (${lenM}m: 現在${cur}本)`); return; }
+    flexiStock[itemId].byLen[key] = Math.max(0, cur + (moveType==='in'?qty:-qty));
+    if (flexiStock[itemId].byLen[key]===0) delete flexiStock[itemId].byLen[key];
+    note = `${lenM}m × ${qty}本 = ${(lenM*qty).toFixed(1)}m` + (noteInput?`　${noteInput}`:'');
+    history.unshift({id:Date.now(), itemId, itemName:it.name, group: it.group,
+      type:moveType, qty, qtyUnit:'本', lenM, date, note});
+    save();
+    document.getElementById('flexiQty').value=1;
+    document.getElementById('flexiSummaryBox').style.display='none';
+    document.getElementById('moveNote').value='';
+    alert(`${moveType==='in'?'入庫':'出庫'}しました ✓`);
+    populateMoveItems();
+    return;
+
+  } else {
+    qty = parseInt(document.getElementById('moveQtyNormal').value);
+    if (!qty||qty<=0) { alert('数量を入力してください'); return; }
+    if (moveType==='out'&&it.qty<qty) { alert(`在庫不足です (現在: ${it.qty}${it.unit})`); return; }
+    note = noteInput;
+    const newQty = it.qty + (moveType==='in'?qty:-qty);
+    const ci = customItems.find(x=>x.id==itemId);
+    if (ci) ci.qty = newQty;
+    history.unshift({id:Date.now(), itemId, itemName:it.name, group:it.group, type:moveType, qty, date, note});
+  }
+
+  save();
+  document.getElementById('moveQty').value=1;
+  document.getElementById('moveQtyNormal').value=1;
+  document.getElementById('moveNote').value='';
+  if (document.getElementById('lenCustom')) document.getElementById('lenCustom').value='';
+  document.getElementById('spiralSummary').style.display='none';
+  if (isSpiral(itemId)) setLen('2m');
+
+  alert(`${moveType==='in'?'入庫':'出庫'}しました ✓`);
+  populateMoveItems();
+}
+
+// ══════════════════════════════════════════════
+//  履歴
+// ══════════════════════════════════════════════
+function populateHistCatFilter() {
+  const used=[...new Set(history.map(h=>h.group).filter(Boolean))];
+  document.getElementById('histCatFilter').innerHTML=`<option value="">全カテゴリ</option>`+
+    getGroups().filter(g=>used.includes(g.id)).map(g=>`<option value="${g.id}">${g.icon} ${g.label}</option>`).join('');
+  populateHistItemFilter();
+}
+function populateHistItemFilter() {
+  const gid=document.getElementById('histCatFilter').value;
+  const names=[...new Set(history.filter(h=>!gid||h.group===gid).map(h=>h.itemName))];
+  document.getElementById('histItemFilter').innerHTML=`<option value="">すべての品目</option>`+
+    names.map(n=>`<option>${n}</option>`).join('');
+  renderHistory();
+}
+function renderHistory() {
+  const gid=document.getElementById('histCatFilter').value;
+  const name=document.getElementById('histItemFilter').value;
+  const filtered=history.filter(h=>(!gid||h.group===gid)&&(!name||h.itemName===name));
+  const el=document.getElementById('historyList');
+  if(!filtered.length){el.innerHTML=`<div class="empty-state"><div class="emoji">📋</div><p>履歴がありません</p></div>`;return;}
+  el.innerHTML=filtered.map(h=>{
+    const g=groupById(h.group);
+    const qtyStr = h.group==='spiral'
+      ? (h.qtyUnit==='m' ? `${h.qty}m` : `${h.qty}本`)
+      : `${h.qty}`;
+    return `<div class="history-item">
+      <div class="hist-badge ${h.type}">${h.type==='in'?'⬆':'⬇'}</div>
+      <div class="hist-info">
+        <div class="hist-name">${h.itemName}</div>
+        <div class="hist-sub">${g.icon} ${g.label} · ${h.date}${h.note?' · '+h.note:''}</div>
+      </div>
+      <div class="hist-qty ${h.type}">${h.type==='in'?'+':'-'}${qtyStr}</div>
+      <button class="hist-del" onclick="deleteHistoryItem(${h.id})" title="この履歴を削除">🗑</button>
+    </div>`;
+  }).join('');
+}
+
+function deleteHistoryItem(hid) {
+  if(!confirm('この履歴を削除しますか？\n（在庫数には影響しません）')) return;
+  history = history.filter(h=>h.id!==hid);
+  save();
+  populateHistCatFilter();
+}
+
+function clearAllHistory() {
+  const gid=document.getElementById('histCatFilter').value;
+  const name=document.getElementById('histItemFilter').value;
+  const targetCount=history.filter(h=>(!gid||h.group===gid)&&(!name||h.itemName===name)).length;
+  if(!confirm(`表示中の履歴 ${targetCount}件 を削除しますか？\n（在庫数には影響しません）`)) return;
+  history = history.filter(h=>!(!gid||h.group===gid)||(!name||h.itemName!==name));
+  if (!gid && !name) history = [];
+  save();
+  populateHistCatFilter();
+}
+
+// ══════════════════════════════════════════════
+//  集計
+// ══════════════════════════════════════════════
+function renderSummary() {
+  const allItems=getAllItems();
+  const total=allItems.length, low=allItems.filter(it=>it.qty<it.minQty).length;
+  const today=new Date().toISOString().slice(0,10);
+  const inT=history.filter(h=>h.date===today&&h.type==='in').reduce((a,b)=>a+b.qty,0);
+  const outT=history.filter(h=>h.date===today&&h.type==='out').reduce((a,b)=>a+b.qty,0);
+  document.getElementById('summaryGrid').innerHTML=`
+    <div class="summary-card"><div class="s-label">品目数</div><div class="s-value">${total}</div></div>
+    <div class="summary-card"><div class="s-label">在庫不足</div><div class="s-value" style="color:var(--red)">${low}</div></div>
+    <div class="summary-card"><div class="s-label">本日入庫</div><div class="s-value" style="color:var(--green)">+${inT}</div></div>
+    <div class="summary-card"><div class="s-label">本日出庫</div><div class="s-value" style="color:var(--red)">-${outT}</div></div>
+  `;
+
+  // 週別グラフ描画
+  drawWeeklyChart();
+
+  // 現場名タグ表示
+  renderSiteTagList();
+
+  const used=[...new Set(allItems.map(i=>i.group))];
+  document.getElementById('summaryByGroup').innerHTML=getGroups().filter(g=>used.includes(g.id)).map(g=>{
+    const gi=allItems.filter(it=>it.group===g.id).sort((a,b)=>a.qty-b.qty);
+    return `<div class="group-header"><div class="group-dot" style="background:${g.color}"></div>
+      <span class="group-label">${g.icon} ${g.label}</span><span class="group-count">${gi.length}品目</span></div>
+    <div class="card-grid">${gi.map(it=>{
+      const s=statusColor(it),pct=Math.min(100,it.minQty>0?Math.round(it.qty/it.minQty*100):100);
+      return `<div class="item-card" style="border-left:3px solid ${g.color}">
+        <div class="item-icon" style="background:${g.color}22">${g.icon}</div>
+        <div class="item-info"><div class="item-name">${it.name}</div>
+          <div style="height:4px;background:var(--border);border-radius:2px;margin-top:5px;">
+            <div style="height:100%;width:${pct}%;background:${s.color};border-radius:2px"></div>
+          </div>
+        </div>
+        <div class="item-right"><div class="qty">${it.qty}<span class="qty-unit">${it.unit}</span></div></div>
+      </div>`;
+    }).join('')}</div>`;
+  }).join('');
+}
+
+function drawWeeklyChart() {
+  const canvas = document.getElementById('weeklyChart');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth || 320;
+  const H = 160;
+  canvas.width = W * window.devicePixelRatio;
+  canvas.height = H * window.devicePixelRatio;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+  // 直近8週のラベルと集計
+  const weeks = [];
+  const now = new Date();
+  for (let w = 7; w >= 0; w--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - w * 7);
+    const wd = d.toISOString().slice(0,10);
+    // 週の開始日（月曜）
+    const start = new Date(d);
+    start.setDate(d.getDate() - d.getDay() + 1);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    const sStr = start.toISOString().slice(0,10);
+    const eStr = end.toISOString().slice(0,10);
+    const inQ = history.filter(h=>h.type==='in'&&h.date>=sStr&&h.date<=eStr).reduce((a,b)=>a+b.qty,0);
+    const outQ = history.filter(h=>h.type==='out'&&h.date>=sStr&&h.date<=eStr).reduce((a,b)=>a+b.qty,0);
+    const label = `${start.getMonth()+1}/${start.getDate()}`;
+    weeks.push({ label, inQ, outQ });
+  }
+
+  const maxVal = Math.max(...weeks.map(w=>Math.max(w.inQ,w.outQ)), 1);
+  const padL=28, padR=10, padT=10, padB=28;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const barW = chartW / weeks.length / 2.5;
+  const gap = chartW / weeks.length;
+
+  // 背景
+  ctx.fillStyle = '#1a1d27';
+  ctx.fillRect(0,0,W,H);
+
+  // グリッド線
+  ctx.strokeStyle = '#2e3348';
+  ctx.lineWidth = 1;
+  for (let i=0;i<=4;i++) {
+    const y = padT + chartH - (chartH/4)*i;
+    ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(W-padR,y); ctx.stroke();
+    ctx.fillStyle='#8b90a8';
+    ctx.font=`${Math.floor(10*window.devicePixelRatio/window.devicePixelRatio)}px monospace`;
+    ctx.fillText(Math.round(maxVal/4*i), 0, y+4);
+  }
+
+  // バー描画
+  weeks.forEach((w, i) => {
+    const x = padL + gap * i + gap/2 - barW;
+    const inH = w.inQ/maxVal * chartH;
+    const outH = w.outQ/maxVal * chartH;
+
+    // 入庫バー（緑）
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.roundRect(x - barW*0.6, padT + chartH - inH, barW, inH, 3);
+    ctx.fill();
+
+    // 出庫バー（赤）
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.roundRect(x + barW*0.1, padT + chartH - outH, barW, outH, 3);
+    ctx.fill();
+
+    // X軸ラベル
+    ctx.fillStyle = '#8b90a8';
+    ctx.font = `10px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(w.label, padL + gap * i + gap/2, H - 6);
+  });
+}
+
+// ── 現場名タグ管理 ──
+let siteTags = JSON.parse(localStorage.getItem('dv3_site_tags') || '["本社","現場A","現場B"]');
+
+function saveSiteTags() { localStorage.setItem('dv3_site_tags', JSON.stringify(siteTags)); }
+
+function renderSiteTagList() {
+  const el = document.getElementById('siteTagList');
+  if (!el) return;
+  if (!siteTags.length) { el.innerHTML = `<div style="font-size:12px;color:var(--text2);">タグがありません</div>`; return; }
+  el.innerHTML = siteTags.map((t,i)=>`
+    <span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:14px;background:var(--surface2);border:1px solid var(--border);font-size:12px;margin:3px;">
+      🏷️ ${t}
+      <button onclick="deleteSiteTag(${i})" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:13px;padding:0;">×</button>
+    </span>`).join('');
+}
+
+function addSiteTag() {
+  const input = document.getElementById('newSiteTagInput');
+  const val = input.value.trim();
+  if (!val) return;
+  if (siteTags.includes(val)) { alert('同じタグが既にあります'); return; }
+  siteTags.push(val);
+  saveSiteTags();
+  input.value = '';
+  renderSiteTagList();
+  renderNoteTags();
+}
+
+function deleteSiteTag(i) {
+  siteTags.splice(i,1);
+  saveSiteTags();
+  renderSiteTagList();
+  renderNoteTags();
+}
+
+function renderNoteTags() {
+  const el = document.getElementById('noteTags');
+  if (!el) return;
+  el.innerHTML = siteTags.map(t=>
+    `<div class="tag-chip" onclick="appendNoteTag('${t.replace(/'/g,'')}')">🏷️ ${t}</div>`
+  ).join('');
+}
+
+function appendNoteTag(tag) {
+  const el = document.getElementById('moveNote');
+  if (!el) return;
+  el.value = (el.value ? el.value + ' ' : '') + tag;
+  el.focus();
+}
+
+// ══════════════════════════════════════════════
+//  現場確認タブ
+// ══════════════════════════════════════════════
+let currentSiteMode = 'list';
+let siteListRows = []; // [{itemId, need}]
+let siteAiHistory = [];
+
+function initSiteTab() {
+  if (!document.getElementById('siteListRows').children.length) {
+    siteListRows = [{itemId: '', need: 1}];
+    renderSiteListRows();
+  }
+  renderSiteAiQuickBtns();
+  if (!siteAiHistory.length) {
+    appendAiBubble('assistant',
+      '在庫データを読み込みました 📦\n現場で必要な材料について何でも聞いてください。\n例：「φ150のニップルは何個ありますか？」「エルボ90°の在庫を全部教えて」');
+  }
+}
+
+function setSiteMode(mode) {
+  currentSiteMode = mode;
+  ['list','text','ai'].forEach(m => {
+    document.getElementById('siteMode-'+m).className =
+      'type-btn' + (m===mode ? ' active-in' : '');
+    const panel = document.getElementById('sitePanel-'+m);
+    if (panel) panel.style.display = m===mode ? (m==='ai'?'flex':'block') : 'none';
+  });
+  if (mode==='ai') document.getElementById('sitePanel-ai').style.flexDirection='column';
+}
+
+// ─── モード1: リスト入力 ───
+function renderSiteListRows() {
+  const allItems = getAllItems();
+  const el = document.getElementById('siteListRows');
+  el.innerHTML = siteListRows.map((row, i) => `
+    <div class="site-list-row">
+      <select onchange="siteListRows[${i}].itemId=parseInt(this.value)||this.value;updateSiteListRowUnit(${i})">
+        <option value="">── 品目を選択 ──</option>
+        ${allItems.map(it=>`<option value="${it.id}" ${row.itemId==it.id?'selected':''}>${it.name}</option>`).join('')}
+      </select>
+      <input type="number" min="1" value="${row.need}" oninput="siteListRows[${i}].need=parseFloat(this.value)||1" style="width:64px;">
+      <span id="siteUnit-${i}" style="font-size:12px;color:var(--text2);min-width:20px;">${getRowUnit(row.itemId)}</span>
+      <button class="del-row" onclick="removeSiteListRow(${i})">×</button>
+    </div>
+  `).join('');
+}
+
+function getRowUnit(itemId) {
+  if (!itemId) return '';
+  const it = getAllItems().find(x=>x.id==itemId);
+  if (!it) return '';
+  if (it.group==='spiral') return 'm';
+  if (isFlexiGroup(it.group) && isFlexiLenMode(it)) return 'm';
+  return it.unit||'個';
+}
+
+function updateSiteListRowUnit(i) {
+  const span = document.getElementById('siteUnit-'+i);
+  if (span) span.textContent = getRowUnit(siteListRows[i].itemId);
+}
+
+function addSiteListRow() {
+  siteListRows.push({itemId:'', need:1});
+  renderSiteListRows();
+}
+
+function removeSiteListRow(i) {
+  siteListRows.splice(i,1);
+  if (!siteListRows.length) siteListRows = [{itemId:'',need:1}];
+  renderSiteListRows();
+}
+
+function clearSiteList() {
+  siteListRows = [{itemId:'',need:1}];
+  renderSiteListRows();
+  document.getElementById('siteListResult').innerHTML='';
+}
+
+function checkSiteList() {
+  const valid = siteListRows.filter(r=>r.itemId);
+  if (!valid.length) { alert('品目を1つ以上選択してください'); return; }
+  const results = valid.map(r => checkOneItem(r.itemId, r.need));
+  renderSiteResults('siteListResult', results);
+}
+
+function checkOneItem(itemId, need) {
+  const it = getAllItems().find(x=>x.id==itemId);
+  if (!it) return { name:'不明', need, stock:0, unit:'', status:'unk' };
+  let stock, unit;
+  if (it.group==='spiral') {
+    stock = getSpiralTotalM(it.id);
+    unit = 'm';
+  } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+    stock = getFlexiTotalM(it.id);
+    unit = 'm';
+  } else {
+    stock = it.qty;
+    unit = it.unit||'個';
+  }
+  const diff = stock - need;
+  const status = stock === 0 ? 'ng' : diff < 0 ? 'ng' : diff < need*0.3 ? 'low' : 'ok';
+  return { name: it.name, need, stock, unit, diff, status, group: it.group };
+}
+
+function renderSiteResults(containerId, results) {
+  const ok  = results.filter(r=>r.status==='ok').length;
+  const low = results.filter(r=>r.status==='low').length;
+  const ng  = results.filter(r=>r.status==='ng').length;
+  const unk = results.filter(r=>r.status==='unk').length;
+
+  const statusIcon = { ok:'✅', low:'⚠️', ng:'❌', unk:'❓' };
+  const statusLabel = { ok:'在庫OK', low:'残少', ng:'不足/欠品', unk:'品目不明' };
+
+  let html = `<div class="site-summary-box">
+    <h3>照合結果 ${results.length}品目</h3>
+    <div class="site-counts">
+      ${ok  ? `<span class="site-count-chip" style="background:rgba(34,197,94,.15);color:var(--green)">✅ OK: ${ok}</span>` : ''}
+      ${low ? `<span class="site-count-chip" style="background:rgba(234,179,8,.15);color:var(--yellow)">⚠️ 残少: ${low}</span>` : ''}
+      ${ng  ? `<span class="site-count-chip" style="background:rgba(239,68,68,.15);color:var(--red)">❌ 不足: ${ng}</span>` : ''}
+      ${unk ? `<span class="site-count-chip" style="background:rgba(139,144,168,.15);color:var(--text2)">❓ 不明: ${unk}</span>` : ''}
+    </div>
+  </div>`;
+
+  // 不足→残少→OK→不明の順
+  const sorted = [...results].sort((a,b)=>
+    ['ng','low','ok','unk'].indexOf(a.status) - ['ng','low','ok','unk'].indexOf(b.status));
+
+  html += sorted.map(r => {
+    const diffStr = r.diff !== undefined
+      ? (r.diff >= 0 ? `残 +${r.diff.toFixed(r.unit==='m'?1:0)}${r.unit}` : `不足 ${r.diff.toFixed(r.unit==='m'?1:0)}${r.unit}`)
+      : '';
+    return `<div class="site-result-card site-${r.status}">
+      <div class="site-icon">${statusIcon[r.status]}</div>
+      <div class="site-info">
+        <div class="site-name">${r.name}</div>
+        <div class="site-sub">必要: ${r.need}${r.unit} ／ 在庫: ${typeof r.stock==='number'?r.stock.toFixed(r.unit==='m'?1:0):'?'}${r.unit}${diffStr?' ／ '+diffStr:''}</div>
+      </div>
+      <div class="site-qty" style="color:${r.status==='ok'?'var(--green)':r.status==='low'?'var(--yellow)':'var(--red)'}">${statusIcon[r.status]}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById(containerId).innerHTML = html;
+}
+
+// ─── モード2: テキスト解析 ───
+async function analyzeSiteText() {
+  const text = document.getElementById('siteTextInput').value.trim();
+  if (!text) { alert('材料リストを入力してください'); return; }
+  const btn = document.querySelector('#sitePanel-text .submit-btn');
+  btn.textContent = '🤖 解析中...';
+  btn.disabled = true;
+  document.getElementById('siteTextResult').innerHTML =
+    `<div class="site-result-card site-unk"><div class="site-icon">⏳</div><div class="site-info"><div class="site-name">AIが解析中です...</div></div></div>`;
+
+  const stockSummary = buildStockSummaryForAI();
+  const prompt = `あなたはダクト材の在庫管理AIです。以下の在庫データと材料リストを照合してください。
+
+## 現在の在庫データ
+${stockSummary}
+
+## ユーザーが入力した材料リスト（自由形式）
+${text}
+
+## 指示
+1. 材料リストから各品目と必要数量を読み取る
+2. 在庫データと照合して結果をJSONで返す
+3. JSONのみ返す（説明文なし）
+
+## 返すJSONの形式
+[
+  {"name":"品目名（在庫データの品名に近いもの）","need":数量,"unit":"単位","stock":在庫数,"status":"ok|low|ng|unk","diff":差分数値}
+]
+statusはok=在庫十分,low=在庫少(必要数の70%未満),ng=不足または欠品,unk=品目が見つからない`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        messages:[{role:'user',content:prompt}]
+      })
+    });
+    const data = await res.json();
+    const raw = (data.content||[]).map(c=>c.text||'').join('');
+    const clean = raw.replace(/```json|```/g,'').trim();
+    const parsed = JSON.parse(clean);
+    renderSiteResults('siteTextResult', parsed);
+  } catch(e) {
+    document.getElementById('siteTextResult').innerHTML =
+      `<div class="alert-bar">❌ 解析に失敗しました。もう一度お試しください。</div>`;
+  } finally {
+    btn.textContent = '🤖 AIで解析して照合';
+    btn.disabled = false;
+  }
+}
+
+// ─── モード3: AIチャット ───
+const SITE_AI_QUICK = [
+  '欠品・不足品目を教えて',
+  'エルボの在庫一覧',
+  'スパイラルダクトの在庫',
+  'フレキ類の在庫',
+  'ニップルφ150は足りる？',
+];
+
+function renderSiteAiQuickBtns() {
+  document.getElementById('siteAiQuickBtns').innerHTML = SITE_AI_QUICK.map(q=>
+    `<button class="ai-quick-btn" onclick="sendSiteAiText('${q}')">${q}</button>`
+  ).join('');
+}
+
+function appendAiBubble(role, text) {
+  const el = document.getElementById('siteAiMessages');
+  const div = document.createElement('div');
+  div.className = `ai-bubble ${role}`;
+  div.style.whiteSpace = 'pre-wrap';
+  div.textContent = text;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+  return div;
+}
+
+async function sendSiteAi() {
+  const input = document.getElementById('siteAiInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  sendSiteAiText(text);
+}
+
+async function sendSiteAiText(text) {
+  appendAiBubble('user', text);
+  siteAiHistory.push({role:'user', content: text});
+
+  const loadingBubble = appendAiBubble('assistant loading', '考え中...');
+
+  const stockSummary = buildStockSummaryForAI();
+  const systemPrompt = `あなたはダクト材の在庫管理アシスタントです。
+以下の在庫データを参照して、現場での材料確認・不足チェック・照合をサポートしてください。
+回答は日本語で、簡潔かつ具体的に答えてください。数値は必ず在庫データの値を使用してください。
+
+## 現在の在庫データ
+${stockSummary}`;
+
+  try {
+    const messages = [
+      {role:'user', content: systemPrompt + '\n\n最初の質問：' + siteAiHistory[0]?.content},
+      ...siteAiHistory.slice(1)
+    ];
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        messages
+      })
+    });
+    const data = await res.json();
+    const reply = (data.content||[]).map(c=>c.text||'').join('').trim();
+    loadingBubble.className = 'ai-bubble assistant';
+    loadingBubble.textContent = reply;
+    siteAiHistory.push({role:'assistant', content: reply});
+  } catch(e) {
+    loadingBubble.className = 'ai-bubble assistant';
+    loadingBubble.textContent = '❌ エラーが発生しました。もう一度お試しください。';
+  }
+  document.getElementById('siteAiMessages').scrollTop = 99999;
+}
+
+// 在庫データをAI用テキストに変換
+function buildStockSummaryForAI() {
+  const allItems = getAllItems();
+  return allItems.map(it => {
+    let stock;
+    if (it.group==='spiral') {
+      const ss = spiralStock[it.id]||{qty2m:0,qty4m:0,qtyHalfM:0};
+      stock = `${getSpiralTotalM(it.id).toFixed(1)}m (2m×${ss.qty2m||0}本, 4m×${ss.qty4m||0}本, 半端${ss.qtyHalfM||0}m)`;
+    } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+      const fs = flexiStock[it.id]||{byLen:{}};
+      const parts = Object.entries(fs.byLen||{}).filter(([,v])=>v>0).map(([l,c])=>`${l}m×${c}本`).join(', ');
+      stock = `${getFlexiTotalM(it.id).toFixed(1)}m (${parts||'在庫なし'})`;
+    } else {
+      stock = `${it.qty}${it.unit} (最小:${it.minQty}${it.unit})`;
+    }
+    const status = it.qty<=0?'欠品':it.qty<it.minQty?'残少':'正常';
+    return `・${it.name} [${groupById(it.group).label}]: ${stock} [${status}]`;
+  }).join('\n');
+}
+
+// ══════════════════════════════════════════════
+//  印刷・Excel出力
+// ══════════════════════════════════════════════
+function initPrintSettings() {
+  const sel = document.getElementById('printGroupFilter');
+  if (!sel) return;
+  const groups = getGroups();
+  const allItems = getAllItems();
+  const used = [...new Set(allItems.map(i=>i.group))];
+  sel.innerHTML = `<option value="all">すべて</option>` +
+    groups.filter(g=>used.includes(g.id))
+      .map(g=>`<option value="${g.id}">${g.icon} ${g.label}</option>`).join('');
+  const dateEl = document.getElementById('printDate');
+  if (dateEl) dateEl.value = new Date().toISOString().slice(0,10);
+}
+
+function printInventory() {
+  const gid = document.getElementById('printGroupFilter')?.value || 'all';
+  const dateVal = document.getElementById('printDate')?.value || new Date().toISOString().slice(0,10);
+
+  // 印刷ヘッダーを更新
+  const ph = document.getElementById('printHeader');
+  if (ph) ph.textContent = `ダクト材 棚卸表　${dateVal}`;
+
+  // 在庫タブをアクティブにして絞り込み適用してから印刷
+  const savedFilter = activeGroupFilter;
+  activeGroupFilter = gid;
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-list').classList.add('active');
+  renderList();
+
+  setTimeout(() => {
+    window.print();
+    // 印刷後に元に戻す
+    setTimeout(() => {
+      activeGroupFilter = savedFilter;
+      switchTab('settings');
+    }, 500);
+  }, 200);
+}
+
+function exportExcel() {
+  const gid = document.getElementById('printGroupFilter')?.value || 'all';
+  const dateVal = document.getElementById('printDate')?.value || new Date().toISOString().slice(0,10);
+  const allItems = getAllItems();
+  const filtered = gid === 'all' ? allItems : allItems.filter(it=>it.group===gid);
+
+  // SheetJS を動的ロード
+  if (typeof XLSX === 'undefined') {
+    const script = document.createElement('script');
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    script.onload = () => doExportExcel(filtered, dateVal);
+    document.head.appendChild(script);
+  } else {
+    doExportExcel(filtered, dateVal);
+  }
+}
+
+function doExportExcel(items, dateVal) {
+  const wb = XLSX.utils.book_new();
+
+  // ── シート1: 棚卸表 ──
+  const tanHeader = [
+    ['ダクト材 棚卸表', '', '', '', '', '', ''],
+    [`棚卸日: ${dateVal}`, '', '', '', '', '', ''],
+    [],
+    ['カテゴリ', '品名', '品番', '材質', '単位', 'システム在庫', '実数', '差異', '備考']
+  ];
+  const tanRows = items.map(it => {
+    const g = groupById(it.group);
+    let stock, unit;
+    if (it.group === 'spiral') {
+      const ss = spiralStock[it.id]||{qty2m:0,qty4m:0,qtyHalfM:0};
+      stock = getSpiralTotalM(it.id);
+      unit = 'm';
+    } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+      stock = getFlexiTotalM(it.id);
+      unit = 'm';
+    } else {
+      stock = it.qty;
+      unit = it.unit||'個';
+    }
+    return [g.label, it.name, it.code||'', it.material||'亜鉛', unit, stock, '', '', ''];
+  });
+  const tanData = [...tanHeader, ...tanRows];
+  const ws1 = XLSX.utils.aoa_to_sheet(tanData);
+
+  // 列幅設定
+  ws1['!cols'] = [
+    {wch:14},{wch:30},{wch:16},{wch:8},{wch:6},{wch:12},{wch:10},{wch:8},{wch:18}
+  ];
+  // タイトル行の結合
+  ws1['!merges'] = [
+    {s:{r:0,c:0},e:{r:0,c:6}},
+    {s:{r:1,c:0},e:{r:1,c:6}},
+  ];
+  XLSX.utils.book_append_sheet(wb, ws1, '棚卸表');
+
+  // ── シート2: スパイラル詳細 ──
+  const spiralItems = items.filter(it=>it.group==='spiral');
+  if (spiralItems.length) {
+    const spHeader = [['スパイラルダクト 在庫詳細', '', '', '', ''], [`棚卸日: ${dateVal}`,'','','',''], [],
+      ['品名','品番','2m 本数','4m 本数','半端(m)','合計(m)','最小在庫(m)']];
+    const spRows = spiralItems.map(it => {
+      const ss = spiralStock[it.id]||{qty2m:0,qty4m:0,qtyHalfM:0};
+      return [it.name, it.code||'', ss.qty2m||0, ss.qty4m||0, ss.qtyHalfM||0,
+        getSpiralTotalM(it.id), it.minQty];
+    });
+    const ws2 = XLSX.utils.aoa_to_sheet([...spHeader, ...spRows]);
+    ws2['!cols'] = [{wch:32},{wch:16},{wch:10},{wch:10},{wch:10},{wch:10},{wch:12}];
+    ws2['!merges'] = [{s:{r:0,c:0},e:{r:0,c:5}},{s:{r:1,c:0},e:{r:1,c:5}}];
+    XLSX.utils.book_append_sheet(wb, ws2, 'スパイラル詳細');
+  }
+
+  // ── シート3: フレキ詳細 ──
+  const flexiItems = items.filter(it=>isFlexiGroup(it.group) && isFlexiLenMode(it));
+  if (flexiItems.length) {
+    const flHeader = [['フレキ類 在庫詳細（長さ別）','','',''], [`棚卸日: ${dateVal}`,'','',''], [],
+      ['品名','長さ(m)','本数','合計(m)']];
+    const flRows = [];
+    flexiItems.forEach(it => {
+      const fs = flexiStock[it.id]||{byLen:{}};
+      const entries = Object.entries(fs.byLen||{}).filter(([,v])=>v>0).sort(([a],[b])=>parseFloat(a)-parseFloat(b));
+      if (!entries.length) {
+        flRows.push([it.name, '-', 0, 0]);
+      } else {
+        entries.forEach(([len,cnt],i)=>{
+          flRows.push([i===0?it.name:'', parseFloat(len), cnt, parseFloat(len)*cnt]);
+        });
+      }
+    });
+    const ws3 = XLSX.utils.aoa_to_sheet([...flHeader, ...flRows]);
+    ws3['!cols'] = [{wch:30},{wch:10},{wch:8},{wch:10}];
+    ws3['!merges'] = [{s:{r:0,c:0},e:{r:0,c:3}},{s:{r:1,c:0},e:{r:1,c:3}}];
+    XLSX.utils.book_append_sheet(wb, ws3, 'フレキ詳細');
+  }
+
+  // ── シート4: 在庫不足リスト ──
+  const shortage = items.filter(it=>it.qty < it.minQty);
+  if (shortage.length) {
+    const shHeader = [['在庫不足リスト','','','',''], [`棚卸日: ${dateVal}`,'','','',''], [],
+      ['カテゴリ','品名','品番','在庫','最小在庫','不足数']];
+    const shRows = shortage.map(it => {
+      const g = groupById(it.group);
+      return [g.label, it.name, it.code||'', it.qty, it.minQty, it.minQty - it.qty];
+    });
+    const ws4 = XLSX.utils.aoa_to_sheet([...shHeader, ...shRows]);
+    ws4['!cols'] = [{wch:14},{wch:30},{wch:16},{wch:8},{wch:10},{wch:8}];
+    ws4['!merges'] = [{s:{r:0,c:0},e:{r:0,c:4}},{s:{r:1,c:0},e:{r:1,c:4}}];
+    XLSX.utils.book_append_sheet(wb, ws4, '在庫不足リスト');
+  }
+
+  const fileName = `棚卸表_${dateVal.replace(/-/g,'')}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+}
+
+// ══════════════════════════════════════════════
+//  QRコード（グループ別 / 品目別）
+// ══════════════════════════════════════════════
+
+let currentQrMode = 'group';
+
+// QRJSを動的ロード
+function loadQRLib(cb) {
+  if (window.QRCode) { cb(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+  s.onload = cb;
+  document.head.appendChild(s);
+}
+
+function setQrMode(mode) {
+  currentQrMode = mode;
+  ['group','item'].forEach(m => {
+    document.getElementById('qrMode-'+m).className =
+      'type-btn' + (m===mode ? ' active-in' : '');
+    const panel = document.getElementById('qrPanel-'+m);
+    if (panel) panel.style.display = m===mode ? '' : 'none';
+  });
+  if (mode==='group') renderGroupQrLabels();
+  else renderItemQrLabels();
+}
+
+function initQrSettings() {
+  // 品目別フィルタ初期化
+  const sel = document.getElementById('qrItemGroupFilter');
+  if (sel) {
+    const allItems = getAllItems();
+    const used = [...new Set(allItems.map(i=>i.group))];
+    sel.innerHTML = `<option value="all">すべて</option>` +
+      getGroups().filter(g=>used.includes(g.id))
+        .map(g=>`<option value="${g.id}">${g.icon} ${g.label}</option>`).join('');
+  }
+  // デフォルトはグループ別モード
+  setQrMode('group');
+}
+
+// ─── グループ別QR ───
+function renderGroupQrLabels() {
+  const grid = document.getElementById('qrGroupGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  const groups = getGroups();
+  const allItems = getAllItems();
+  const used = [...new Set(allItems.map(i=>i.group))];
+  const activeGroups = groups.filter(g=>used.includes(g.id));
+
+  loadQRLib(() => {
+    activeGroups.forEach(g => {
+      const count = allItems.filter(it=>it.group===g.id).length;
+      const card = document.createElement('div');
+      card.className = 'qr-label-card';
+
+      const qrUrl = location.href.split('#')[0] + '#group=' + g.id;
+      const canvasWrap = document.createElement('div');
+      new QRCode(canvasWrap, {
+        text: qrUrl, width: 96, height: 96,
+        colorDark: g.color, colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      const icon = document.createElement('div');
+      icon.style.cssText = `font-size:18px;margin-top:2px;`;
+      icon.textContent = g.icon;
+
+      const name = document.createElement('div');
+      name.className = 'qr-label-name';
+      name.textContent = g.label;
+
+      const meta = document.createElement('div');
+      meta.className = 'qr-label-code';
+      meta.textContent = `${count}品目`;
+
+      card.appendChild(canvasWrap);
+      card.appendChild(icon);
+      card.appendChild(name);
+      card.appendChild(meta);
+      grid.appendChild(card);
+    });
+  });
+}
+
+function printGroupQrLabels() {
+  const printRow = document.getElementById('qrPrintRow');
+  printRow.innerHTML = '';
+  const groups = getGroups();
+  const allItems = getAllItems();
+  const used = [...new Set(allItems.map(i=>i.group))];
+  const activeGroups = groups.filter(g=>used.includes(g.id));
+
+  loadQRLib(() => {
+    activeGroups.forEach(g => {
+      const count = allItems.filter(it=>it.group===g.id).length;
+      const qrUrl = location.href.split('#')[0] + '#group=' + g.id;
+      const label = document.createElement('div');
+      label.className = 'qr-print-label';
+
+      // カラー帯（グループカラー）
+      const band = document.createElement('div');
+      band.style.cssText = `width:100%;height:4px;border-radius:2px;background:${g.color};margin-bottom:3px;`;
+      label.appendChild(band);
+
+      const qrWrap = document.createElement('div');
+      new QRCode(qrWrap, {
+        text: qrUrl, width: 80, height: 80,
+        colorDark: g.color, colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      label.appendChild(qrWrap);
+
+      const iconEl = document.createElement('div');
+      iconEl.style.cssText = 'font-size:14pt;margin:1mm 0;';
+      iconEl.textContent = g.icon;
+      label.appendChild(iconEl);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'ql-name';
+      nameEl.style.cssText = `color:${g.color};font-size:10pt;`;
+      nameEl.textContent = g.label;
+      label.appendChild(nameEl);
+
+      const cntEl = document.createElement('div');
+      cntEl.className = 'ql-group';
+      cntEl.textContent = `${count}品目`;
+      label.appendChild(cntEl);
+
+      printRow.appendChild(label);
+    });
+
+    doPrint();
+  });
+}
+
+// ─── 品目別QR ───
+function renderItemQrLabels() {
+  const gid = document.getElementById('qrItemGroupFilter')?.value || 'all';
+  const allItems = getAllItems();
+  const filtered = gid==='all' ? allItems : allItems.filter(it=>it.group===gid);
+  const grid = document.getElementById('qrLabelGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  loadQRLib(() => {
+    filtered.forEach(it => {
+      const g = groupById(it.group);
+      const card = document.createElement('div');
+      card.className = 'qr-label-card';
+
+      const qrUrl = location.href.split('#')[0] + '#item=' + it.id;
+      const canvasWrap = document.createElement('div');
+      new QRCode(canvasWrap, {
+        text: qrUrl, width: 96, height: 96,
+        colorDark: '#000', colorLight: '#fff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+
+      const grp = document.createElement('div');
+      grp.style.cssText = `font-size:9px;padding:2px 6px;border-radius:4px;background:${g.color}22;color:${g.color};font-weight:700;`;
+      grp.textContent = `${g.icon} ${g.label}`;
+
+      const name = document.createElement('div');
+      name.className = 'qr-label-name';
+      name.textContent = it.name;
+
+      const code = document.createElement('div');
+      code.className = 'qr-label-code';
+      code.textContent = it.code || '-';
+
+      card.appendChild(canvasWrap);
+      card.appendChild(grp);
+      card.appendChild(name);
+      card.appendChild(code);
+      grid.appendChild(card);
+    });
+  });
+}
+
+function printItemQrLabels() {
+  const gid = document.getElementById('qrItemGroupFilter')?.value || 'all';
+  const allItems = getAllItems();
+  const filtered = gid==='all' ? allItems : allItems.filter(it=>it.group===gid);
+  const printRow = document.getElementById('qrPrintRow');
+  printRow.innerHTML = '';
+
+  loadQRLib(() => {
+    filtered.forEach(it => {
+      const g = groupById(it.group);
+      const qrUrl = location.href.split('#')[0] + '#item=' + it.id;
+      const label = document.createElement('div');
+      label.className = 'qr-print-label';
+
+      const band = document.createElement('div');
+      band.style.cssText = `width:100%;height:3px;border-radius:2px;background:${g.color};margin-bottom:2px;`;
+      label.appendChild(band);
+
+      const qrWrap = document.createElement('div');
+      new QRCode(qrWrap, {
+        text: qrUrl, width: 72, height: 72,
+        colorDark: '#000', colorLight: '#fff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      label.appendChild(qrWrap);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'ql-name';
+      nameEl.textContent = it.name;
+      label.appendChild(nameEl);
+
+      const codeEl = document.createElement('div');
+      codeEl.className = 'ql-code';
+      codeEl.textContent = it.code || '';
+      label.appendChild(codeEl);
+
+      const grpEl = document.createElement('div');
+      grpEl.className = 'ql-group';
+      grpEl.textContent = `${g.icon} ${g.label}`;
+      label.appendChild(grpEl);
+
+      printRow.appendChild(label);
+    });
+
+    doPrint();
+  });
+}
+
+function doPrint() {
+  document.body.classList.add('printing-qr');
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => {
+      document.body.classList.remove('printing-qr');
+      document.getElementById('qrPrintRow').innerHTML = '';
+    }, 800);
+  }, 300);
+}
+
+// URL ハッシュで品目 or グループ直接表示（QRスキャン後）
+function checkUrlHash() {
+  const hash = location.hash;
+
+  // グループQRスキャン → グループ絞り込みで在庫一覧を開く
+  if (hash.startsWith('#group=')) {
+    const gid = hash.replace('#group=','');
+    history.replaceState(null, '', location.pathname);
+    switchTab('list');
+    setTimeout(() => { setGroupFilter(gid); }, 200);
+    return;
+  }
+
+  // 品目QRスキャン → 品目詳細を開く
+  if (hash.startsWith('#item=')) {
+    const itemId = parseFloat(hash.replace('#item=',''));
+    if (!itemId) return;
+    const it = getAllItems().find(x=>x.id==itemId);
+    if (!it) return;
+    history.replaceState(null, '', location.pathname);
+    switchTab('list');
+    setTimeout(() => showDetail(itemId, !!it.fixed), 300);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  📸 写真解析共通ユーティリティ
+// ══════════════════════════════════════════════
+
+// 画像をbase64に変換
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('読み込み失敗'));
+    r.readAsDataURL(file);
+  });
+}
+
+// ══════════════════════════════════════════════
+//  📸 現場確認タブ：写真・テキスト切替
+// ══════════════════════════════════════════════
+let sitePhotoFile = null;
+
+function setSiteTextTab(mode) {
+  ['photo','text'].forEach(m => {
+    document.getElementById('siteTab-'+m).className = 'photo-tab'+(m===mode?' active':'');
+    document.getElementById('sitePhotoMode').style.display = m==='photo'&&mode==='photo' ? '' : 'none';
+    document.getElementById('siteTextMode').style.display  = m==='text' &&mode==='text'  ? '' : 'none';
+  });
+  if (mode==='photo') { document.getElementById('siteTab-photo').className='photo-tab active'; }
+  else               { document.getElementById('siteTab-text').className='photo-tab active'; }
+}
+
+function onSitePhotoSelected(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  sitePhotoFile = file;
+  const preview = document.getElementById('sitePhotoPreview');
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = 'block';
+}
+
+// analyzeSiteText を写真対応に拡張
+async function analyzeSiteText() {
+  const isPhoto = document.getElementById('siteTab-photo').classList.contains('active');
+  const btn = document.getElementById('siteAnalyzeBtn');
+  btn.textContent = '🤖 解析中...';
+  btn.disabled = true;
+  document.getElementById('siteTextResult').innerHTML =
+    `<div class="site-result-card site-unk"><div class="site-icon">⏳</div><div class="site-info"><div class="site-name">AIが解析中です...</div></div></div>`;
+
+  const stockSummary = buildStockSummaryForAI();
+  const prompt = `あなたはダクト材の在庫管理AIです。以下の在庫データと材料リストを照合してください。
+
+## 現在の在庫データ
+${stockSummary}
+
+## 指示
+1. 画像またはテキストから各品目と必要数量を読み取る
+2. 在庫データと照合して結果をJSONで返す
+3. JSONのみ返す（説明文なし）
+
+## 返すJSONの形式
+[
+  {"name":"品目名（在庫データの品名に近いもの）","need":数量,"unit":"単位","stock":在庫数,"status":"ok|low|ng|unk","diff":差分数値}
+]
+statusはok=在庫十分,low=在庫少(必要数の70%未満),ng=不足または欠品,unk=品目が見つからない`;
+
+  try {
+    let messages;
+    if (isPhoto && sitePhotoFile) {
+      const b64 = await fileToBase64(sitePhotoFile);
+      const mt  = sitePhotoFile.type || 'image/jpeg';
+      messages = [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mt, data: b64 } },
+          { type: 'text',  text: prompt }
+        ]
+      }];
+    } else {
+      const text = document.getElementById('siteTextInput').value.trim();
+      if (!text) { alert('テキストを入力してください'); btn.textContent='🤖 AIで解析して照合'; btn.disabled=false; return; }
+      messages = [{ role:'user', content: prompt + '\n\n## 材料リスト\n' + text }];
+    }
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:1000, messages })
+    });
+    const data = await res.json();
+    const raw  = (data.content||[]).map(c=>c.text||'').join('');
+    const parsed = JSON.parse(raw.replace(/```json|```/g,'').trim());
+    renderSiteResults('siteTextResult', parsed);
+  } catch(e) {
+    document.getElementById('siteTextResult').innerHTML =
+      `<div class="alert-bar">❌ 解析に失敗しました。もう一度お試しください。</div>`;
+  } finally {
+    btn.textContent = '🤖 AIで解析して照合';
+    btn.disabled = false;
+  }
+}
+
+// ══════════════════════════════════════════════
+//  📸 伝票スキャン（入出庫タブ）
+// ══════════════════════════════════════════════
+let slipPhotoFile = null;
+let slipMoveType  = 'in';
+let slipTabMode   = 'photo';
+
+function showSlipScanner() {
+  document.getElementById('slipScanPanel').style.display = '';
+  document.getElementById('moveFormCard').style.display  = 'none';
+  document.getElementById('slipDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('slipResult').innerHTML = '';
+}
+
+function hideSlipScanner() {
+  document.getElementById('slipScanPanel').style.display = 'none';
+  document.getElementById('moveFormCard').style.display  = '';
+}
+
+function setSlipTab(mode) {
+  slipTabMode = mode;
+  ['photo','text'].forEach(m => {
+    document.getElementById('slipTab-'+m).className = 'photo-tab'+(m===mode?' active':'');
+  });
+  document.getElementById('slipPhotoMode').style.display = mode==='photo' ? '' : 'none';
+  document.getElementById('slipTextMode').style.display  = mode==='text'  ? '' : 'none';
+}
+
+function setSlipType(type) {
+  slipMoveType = type;
+  document.getElementById('slipBtn-in').className  = 'type-btn'+(type==='in' ?' active-in':'');
+  document.getElementById('slipBtn-out').className = 'type-btn'+(type==='out'?' active-out':'');
+}
+
+function onSlipPhotoSelected(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  slipPhotoFile = file;
+  const preview = document.getElementById('slipPhotoPreview');
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = 'block';
+}
+
+async function analyzeSlip() {
+  const btn = document.getElementById('slipAnalyzeBtn');
+  btn.textContent = '🤖 読み取り中...';
+  btn.disabled = true;
+  document.getElementById('slipResult').innerHTML =
+    `<div class="site-result-card site-unk"><div class="site-icon">⏳</div><div class="site-info"><div class="site-name">AIが伝票を読み取り中...</div></div></div>`;
+
+  const stockSummary = buildStockSummaryForAI();
+  const prompt = `あなたはダクト材の在庫管理AIです。
+以下の在庫データを参照して、伝票・納品書の内容を読み取ってください。
+
+## 現在の在庫データ
+${stockSummary}
+
+## 指示
+1. 画像またはテキストから品目名・数量・単位を読み取る
+2. 在庫データの品目名に最も近いものを探してitemIdを特定する（見つからなければnull）
+3. JSONのみ返す（説明文・マークダウン不要）
+
+## 返すJSONの形式
+[
+  {
+    "readName": "伝票上の品目名そのまま",
+    "matchName": "在庫データの対応品目名（不明はnull）",
+    "itemId": 対応品目のid数値（不明はnull）,
+    "qty": 数量,
+    "unit": "単位"
+  }
+]`;
+
+  try {
+    let messages;
+    if (slipTabMode==='photo' && slipPhotoFile) {
+      const b64 = await fileToBase64(slipPhotoFile);
+      const mt  = slipPhotoFile.type || 'image/jpeg';
+      messages = [{
+        role:'user',
+        content:[
+          { type:'image', source:{ type:'base64', media_type:mt, data:b64 } },
+          { type:'text',  text: prompt }
+        ]
+      }];
+    } else {
+      const text = document.getElementById('slipTextInput').value.trim();
+      if (!text) { alert('テキストを入力してください'); btn.textContent='🤖 AIで読み取る'; btn.disabled=false; return; }
+      messages = [{ role:'user', content: prompt + '\n\n## 伝票テキスト\n' + text }];
+    }
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:1000, messages })
+    });
+    const data = await res.json();
+    const raw  = (data.content||[]).map(c=>c.text||'').join('');
+    const parsed = JSON.parse(raw.replace(/```json|```/g,'').trim());
+    renderSlipResult(parsed);
+  } catch(e) {
+    document.getElementById('slipResult').innerHTML =
+      `<div class="alert-bar">❌ 読み取りに失敗しました。もう一度お試しください。</div>`;
+  } finally {
+    btn.textContent = '🤖 AIで読み取る';
+    btn.disabled = false;
+  }
+}
+
+function renderSlipResult(items) {
+  if (!items.length) {
+    document.getElementById('slipResult').innerHTML =
+      `<div class="site-result-card site-unk"><div class="site-icon">❓</div><div class="site-info"><div class="site-name">品目が読み取れませんでした</div></div></div>`;
+    return;
+  }
+
+  const rows = items.map((it,i) => {
+    const matched = it.itemId && it.matchName;
+    return `<div class="slip-item-row">
+      <input type="checkbox" class="slip-item-check" id="slipCheck-${i}" ${matched?'checked':''}>
+      <div class="slip-item-name">
+        <div>${it.readName}</div>
+        ${matched ? `<span class="slip-match ok">✅ ${it.matchName}</span>`
+                  : `<span class="slip-match unk">❓ 照合できず</span>`}
+      </div>
+      <div class="slip-item-qty">
+        <input type="number" value="${it.qty||1}" min="1" style="width:52px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:4px 6px;color:var(--text);font-size:13px;text-align:center;" id="slipQty-${i}">
+        <span style="font-size:11px;color:var(--text2);">${it.unit||'個'}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('slipResult').innerHTML = `
+    <div class="slip-result-card">
+      <div class="slip-result-header">📋 読み取り結果 — チェックした品目を登録します</div>
+      ${rows}
+    </div>
+    <button class="submit-btn" style="margin:0 0 10px;" onclick="registerSlipItems(${JSON.stringify(items).replace(/"/g,'&quot;')})">
+      ✅ チェックした品目を一括登録
+    </button>
+  `;
+  // データ属性で渡せないのでグローバルに保持
+  window._slipItems = items;
+}
+
+function registerSlipItems() {
+  const items = window._slipItems || [];
+  const date  = document.getElementById('slipDate').value || new Date().toISOString().slice(0,10);
+  const note  = document.getElementById('slipNote').value.trim();
+  const type  = slipMoveType;
+  let count = 0;
+
+  items.forEach((it, i) => {
+    const checked = document.getElementById('slipCheck-'+i)?.checked;
+    if (!checked || !it.itemId) return;
+    const qty = parseFloat(document.getElementById('slipQty-'+i)?.value) || it.qty || 1;
+    const ci = customItems.find(x => x.id == it.itemId);
+    if (!ci) return;
+
+    if (type==='in') ci.qty = (ci.qty||0) + qty;
+    else             ci.qty = Math.max(0, (ci.qty||0) - qty);
+
+    history.unshift({
+      id: Date.now() + Math.random(),
+      itemId: ci.id, itemName: ci.name, group: ci.group,
+      type, qty, date,
+      note: note ? `[伝票] ${note}` : '[伝票スキャン]'
+    });
+    count++;
+  });
+
+  if (!count) { alert('登録する品目を選択してください'); return; }
+  save();
+  alert(`✅ ${count}品目を${type==='in'?'入庫':'出庫'}登録しました`);
+  hideSlipScanner();
+  renderList();
+}
+
+// ══════════════════════════════════════════════
+//  バックアップ・復元
+// ══════════════════════════════════════════════
+function exportData() {
+  const data = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    customGroups,
+    customItems,
+    stockOverlay,
+    spiralStock,
+    flexiStock,
+    history,
+  };
+  const json = JSON.stringify(data, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  const date = new Date().toISOString().slice(0,10).replace(/-/g,'');
+  a.href     = url;
+  a.download = `duct_inventory_${date}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.version) { alert('形式が正しくありません'); return; }
+      if (!confirm('現在のデータをバックアップファイルで上書きします。\nよろしいですか？')) return;
+      customGroups = data.customGroups  || [];
+      customItems  = data.customItems   || [];
+      stockOverlay = data.stockOverlay  || {};
+      spiralStock  = data.spiralStock   || {};
+      flexiStock   = data.flexiStock    || {};
+      history      = data.history       || [];
+      save();
+      renderList();
+      alert('✅ 復元しました！');
+    } catch(err) {
+      alert('読み込みに失敗しました。正しいバックアップファイルか確認してください。');
+    }
+  };
+  reader.readAsText(file);
+  // 同じファイルを再選択できるようリセット
+  event.target.value = '';
+}
+
+// ══════════════════════════════════════════════
+//  ドラッグ&ドロップ（品目）
+// ══════════════════════════════════════════════
+let dragItemId = null;
+
+function onItemDragStart(e, id) {
+  dragItemId = id;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+function onItemDragOver(e) {
+  e.preventDefault();
+  e.currentTarget.classList.add('drag-over');
+}
+function onItemDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+function onItemDrop(e, targetId) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  if (dragItemId === targetId) return;
+
+  // itemOrderを更新
+  const allIds = getAllItems().map(it=>it.id);
+  let order = itemOrder.length ? [...itemOrder] : [...allIds];
+  // 不足分を補完
+  allIds.forEach(id=>{ if(!order.includes(id)) order.push(id); });
+
+  const fromIdx = order.indexOf(dragItemId);
+  const toIdx   = order.indexOf(targetId);
+  if (fromIdx < 0 || toIdx < 0) return;
+  order.splice(fromIdx, 1);
+  order.splice(toIdx, 0, dragItemId);
+  itemOrder = order;
+  save();
+  renderList();
+}
+function onItemDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  dragItemId = null;
+}
+
+// ══════════════════════════════════════════════
+//  ドラッグ&ドロップ（グループ）⚙️設定タブ
+// ══════════════════════════════════════════════
+let dragGroupId = null;
+
+function onGroupDragStart(e, id) {
+  dragGroupId = id;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+function onGroupDragOver(e) {
+  e.preventDefault();
+  e.currentTarget.classList.add('drag-over');
+}
+function onGroupDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+function onGroupDrop(e, targetId) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  if (dragGroupId === targetId) return;
+
+  const allIds = getGroups().map(g=>g.id);
+  let order = groupOrder.length ? [...groupOrder] : [...allIds];
+  allIds.forEach(id=>{ if(!order.includes(id)) order.push(id); });
+
+  const fromIdx = order.indexOf(dragGroupId);
+  const toIdx   = order.indexOf(targetId);
+  if (fromIdx < 0 || toIdx < 0) return;
+  order.splice(fromIdx, 1);
+  order.splice(toIdx, 0, dragGroupId);
+  groupOrder = order;
+  save();
+  renderList();
+  renderCatList();
+}
+function onGroupDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+  dragGroupId = null;
+}
+
+// ══════════════════════════════════════════════
+//  設定（カテゴリ管理）
+// ══════════════════════════════════════════════
+function renderCatList() {
+  const el=document.getElementById('catList');
+  const allItems=getAllItems();
+  const allGroups = getGroups();
+  const catHTML = allGroups.map(g => {
+    const count = allItems.filter(it=>it.group===g.id).length;
+    const isFixed = FIXED_GROUPS.some(fg=>fg.id===g.id);
+    const delBtn = isFixed
+      ? `<span class="cat-fixed-badge">固定</span>`
+      : `<button class="cat-del-btn" onclick="deleteCategory('${g.id}')">🗑</button>`;
+    return `<div class="cat-item" draggable="true" data-gid="${g.id}"
+      ondragstart="onGroupDragStart(event,'${g.id}')"
+      ondragover="onGroupDragOver(event)"
+      ondragleave="onGroupDragLeave(event)"
+      ondrop="onGroupDrop(event,'${g.id}')"
+      ondragend="onGroupDragEnd(event)">
+      <div class="drag-handle">⠿</div>
+      <div class="cat-icon-preview" style="background:${g.color}22">${g.icon}</div>
+      <div class="cat-info"><div class="cat-name">${g.label}</div>
+        <div class="cat-meta" style="color:${g.color}">${count}品目</div></div>
+      ${delBtn}
+    </div>`;
+  }).join('');
+  el.innerHTML = catHTML;
+}
+
+let newCatIcon=ICON_POOL[0], newCatColor=COLOR_POOL[0];
+
+function showAddCatModal() {
+  newCatIcon=ICON_POOL[0]; newCatColor=COLOR_POOL[0];
+  document.getElementById('newCatName').value='';
+  document.getElementById('iconPicker').innerHTML=ICON_POOL.map(ic=>
+    `<div class="icon-btn ${ic===newCatIcon?'selected':''}" onclick="selectCatIcon('${ic}')">${ic}</div>`
+  ).join('');
+  document.getElementById('colorPicker').innerHTML=COLOR_POOL.map(c=>
+    `<div class="color-swatch ${c===newCatColor?'selected':''}" style="background:${c}" onclick="selectCatColor('${c}')"></div>`
+  ).join('');
+  document.getElementById('addCatModal').classList.add('show');
+}
+function selectCatIcon(ic) {
+  newCatIcon=ic;
+  document.querySelectorAll('#iconPicker .icon-btn').forEach(b=>b.classList.toggle('selected',b.textContent.trim()===ic));
+}
+function selectCatColor(c) {
+  newCatColor=c;
+  document.querySelectorAll('#colorPicker .color-swatch').forEach(b=>b.classList.toggle('selected',b.style.background===c||b.style.backgroundColor===c));
+}
+function addCategory() {
+  const label=document.getElementById('newCatName').value.trim();
+  if(!label){alert('カテゴリ名を入力してください');return;}
+  if(getGroups().find(g=>g.label===label)){alert('同じ名前のカテゴリが既にあります');return;}
+  customGroups.push({ id:'custom_'+Date.now(), label, icon:newCatIcon, color:newCatColor });
+  save();
+  document.getElementById('addCatModal').classList.remove('show');
+  renderCatList();
+}
+function deleteCategory(gid) {
+  const count=getAllItems().filter(it=>it.group===gid).length;
+  const msg=count>0?`このカテゴリには${count}品目あります。\n削除すると品目は「未分類」になります。\n本当に削除しますか？`:'このカテゴリを削除しますか？';
+  if(!confirm(msg)) return;
+  customItems.forEach(it=>{ if(it.group===gid) it.group='uncategorized'; });
+  customGroups=customGroups.filter(g=>g.id!==gid);
+  if(customItems.some(it=>it.group==='uncategorized')&&!getGroups().find(g=>g.id==='uncategorized')) {
+    customGroups.push({id:'uncategorized',label:'未分類',icon:'📦',color:'#8b90a8'});
+  }
+  save(); renderCatList(); renderList();
+}
+
+// ══════════════════════════════════════════════
+//  モーダル共通
+// ══════════════════════════════════════════════
+function closeModal(id, e) {
+  if(e.target.id===id) {
+    adjTemp={};
+    document.getElementById(id).classList.remove('show');
+  }
+}
+
+// ══════════════════════════════════════════════
+//  初期化
+// ══════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  const moveDateEl = document.getElementById('moveDate');
+  if (moveDateEl) moveDateEl.value = new Date().toISOString().slice(0,10);
+
+  const moveQtyEl = document.getElementById('moveQty');
+  if (moveQtyEl) moveQtyEl.addEventListener('input', updateSpiralSummary);
+
+  const lenCustomEl = document.getElementById('lenCustom');
+  if (lenCustomEl) lenCustomEl.addEventListener('input', () => {
+    updateSpiralSummary();
+    const qty = parseInt(document.getElementById('moveQty').value)||0;
+    const lenM = parseFloat(document.getElementById('lenCustom').value)||0;
+    const summaryEl = document.getElementById('spiralSummary');
+    const textEl = document.getElementById('spiralSummaryText');
+    if (qty > 0 && lenM > 0) {
+      textEl.textContent = `${lenM}m × ${qty}本 ＝ 合計 ${(qty*lenM).toFixed(1)}m`;
+      summaryEl.style.display = '';
+    } else {
+      summaryEl.style.display = 'none';
+    }
+  });
+
+  // 現場名タグを備考欄下に表示
+  renderNoteTags();
+
+  // QRスキャン後のURL直接遷移チェック
+  checkUrlHash();
+
+  // 数量入力フィールド：タップ時に全選択（13問題を防ぐ）
+  document.addEventListener('focusin', e => {
+    if (e.target.type === 'number' || e.target.inputMode === 'numeric') {
+      e.target.select();
+    }
+  });
+
+  // ── 初期在庫データ投入（初回のみ） ──
+  if (!localStorage.getItem('dv3_initial_loaded')) {
+
+    // カスタム品目を追加するヘルパー
+    const addCI = (group, name, code, unit, qty, minQty, flexiType) => {
+      const id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+      customItems.push({ id, group, name, code, unit, qty, minQty, fixed:false,
+        ...(flexiType?{flexiType}:{}) });
+      return id;
+    };
+
+    // フレキ長さ在庫を設定するヘルパー
+    const setFL = (id, byLen) => { flexiStock[id] = { byLen }; };
+
+    // ── タイロンシャッター ──
+    const ts125 = addCI('flexi_tairon','タイロンシャッター φ125','shutter-125','個',2,3,'shutter');
+
+    // ── タイロンフレキ ──
+    const tf200 = addCI('flexi_tairon','タイロンフレキ φ200','tairon-200','本',3,3,'tairon');
+    setFL(tf200, {'1':3});
+    const tf100 = addCI('flexi_tairon','タイロンフレキ φ100','tairon-100','本',8,3,'tairon');
+    setFL(tf100, {'1':8});
+    const tf125 = addCI('flexi_tairon','タイロンフレキ φ125','tairon-125','本',4,3,'tairon');
+    setFL(tf125, {'0.5':4});
+
+    // ── 保温フレキ ──
+    const hf300 = addCI('flexi_hoton','保温フレキ φ300','hoton-300','本',7,3,'hoton');
+    setFL(hf300, {'2.5':2,'1.5':4,'1':1});
+    const hf100 = addCI('flexi_hoton','保温フレキ φ100','hoton-100','本',5,3,'hoton');
+    setFL(hf100, {'3':1,'2':1,'1.5':1,'5':1,'8':1});
+    const hf250 = addCI('flexi_hoton','保温フレキ φ250','hoton-250','本',1,3,'hoton');
+    setFL(hf250, {'3':1});
+    const hf150 = addCI('flexi_hoton','保温フレキ φ150','hoton-150','本',8,3,'hoton');
+    setFL(hf150, {'6':1,'1.5':4,'0.3':2,'2':1});
+    const hf200 = addCI('flexi_hoton','保温フレキ φ200','hoton-200','本',7,3,'hoton');
+    setFL(hf200, {'1':2,'10':2,'4':1,'1.5':2});
+
+    // ── アルミフレキ ──
+    addCI('flexi_alumi','アルミフレキ φ200','alumi-200','本',2,3,'alumi');
+    addCI('flexi_alumi','アルミフレキ φ250','alumi-250','本',1,3,'alumi');
+    addCI('flexi_alumi','アルミフレキ φ50', 'alumi-050','本',2,3,'alumi');
+    addCI('flexi_alumi','アルミフレキ φ300','alumi-300','本',1,3,'alumi');
+    addCI('flexi_alumi','アルミフレキ φ150','alumi-150','本',1,3,'alumi');
+    addCI('flexi_alumi','アルミフレキ φ100','alumi-100','本',3,3,'alumi');
+    addCI('flexi_alumi','アルミフレキ φ125','alumi-125','本',1,3,'alumi');
+
+    // ── 鉄フレキ ──
+    addCI('flexi_other','鉄フレキ φ200','tetsu-200','本',1,1);
+    addCI('flexi_other','鉄フレキ φ125','tetsu-125','本',1,1);
+
+    // ── デックフレキ ──
+    const df300 = addCI('flexi_deck','デックフレキ φ300','deck-300','本',2,3,'deck');
+    setFL(df300, {'10':1,'2':1});
+    const df250 = addCI('flexi_deck','デックフレキ φ250','deck-250','本',3,3,'deck');
+    setFL(df250, {'2':1,'5':1,'3':1});
+    const df75  = addCI('flexi_deck','デックフレキ φ75', 'deck-075','本',1,3,'deck');
+    setFL(df75,  {'10':1});
+    const df150 = addCI('flexi_deck','デックフレキ φ150','deck-150','本',2,3,'deck');
+    setFL(df150, {'10':2});
+    const df125 = addCI('flexi_deck','デックフレキ φ125','deck-125','本',1,3,'deck');
+    setFL(df125, {'10':1});
+
+    // ── 塩ビ・SUS品目 ──
+    addCI('elbow90', '塩ビ エルボ 90° φ300', 'EL90-300-PVC', '個', 3, 3);
+    customItems[customItems.length-1].material = '塩ビ';
+
+    addCI('nipple', '塩ビ ニップル φ300', 'NP-300-PVC', '個', 2, 3);
+    customItems[customItems.length-1].material = '塩ビ';
+
+    addCI('nipple', 'SUS ニップル φ300', 'NP-300-SUS', '個', 1, 3);
+    customItems[customItems.length-1].material = 'SUS';
+
+    addCI('nipple', 'SUS ニップル φ150', 'NP-150-SUS', '個', 1, 3);
+    customItems[customItems.length-1].material = 'SUS';
+
+    // ── 亜鉛 追加品目 ──
+    addCI('elbow45', 'エルボ 45° φ350',    'EL45-350', '個', 1, 3);
+    addCI('elbow45', 'エルボ 45° φ375',    'EL45-375', '個', 1, 3);
+    addCI('nipple', 'ニップル φ400',       'NP-400',   '個', 3, 3);
+    addCI('nipple', 'ニップル φ375',       'NP-375',   '個', 4, 3);
+    addCI('nipple', 'ニップル φ350',       'NP-350',   '個', 3, 3);
+    addCI('elbow90',  'エルボ 90° φ375',    'EL90-375', '個', 1, 3);
+    addCI('nipple', 'ニップル φ500',       'NP-500',   '個', 4, 3);
+    addCI('collar', 'フランジカラー φ400', 'FCL-400',  '個', 2, 3);
+
+    // ── 新グループ追加 ──
+    ['kinami','canvas'].forEach(id => {
+      if (!customGroups.find(g=>g.id===id)) {
+        const defs = {
+          kinami: { label:'金網',      icon:'🕸️', color:'#78716c' },
+          canvas: { label:'キャンバス', icon:'🧵', color:'#84cc16' },
+        };
+        customGroups.push({ id, ...defs[id] });
+      }
+    });
+
+    // ── スパイラルダクト（亜鉛）追加 ──
+    const spiralAdd = [
+      [75,  '2m', 1], [100, '4m', 1], [125, '2m', 1], [150, '2m', 4],
+      [200, '2m',11], [225, '2m', 4], [250, '2m', 1], [300, '2m', 2],
+    ];
+    spiralAdd.forEach(([s, len, qty]) => {
+      const id = addCI('spiral', `スパイラルダクト φ${s}`, `SD-${s}`, '本', qty, 5);
+      const lenM = parseFloat(len);
+      spiralStock[id] = { qty2m: len==='2m'?qty:0, qty4m: len==='4m'?qty:0, qtyHalfM:0 };
+    });
+    // 0.8t 別品目
+    const sp08_250 = addCI('spiral', 'スパイラルダクト 0.8t φ250', 'SD-0.8t-250', '本', 2, 3);
+    spiralStock[sp08_250] = { qty2m:2, qty4m:0, qtyHalfM:0 };
+    const sp08_150 = addCI('spiral', 'スパイラルダクト 0.8t φ150', 'SD-0.8t-150', '本', 1, 3);
+    spiralStock[sp08_150] = { qty2m:1, qty4m:0, qtyHalfM:0 };
+
+    // ── SUS・ガルバ スパイラル追加 ──
+    const sus125s = addCI('spiral', 'SUS スパイラルダクト φ125', 'SD-SUS-125', '本', 2, 3);
+    spiralStock[sus125s] = { qty2m:2, qty4m:0, qtyHalfM:0 };
+    customItems[customItems.length-1].material = 'SUS';
+    const sus150s = addCI('spiral', 'SUS スパイラルダクト φ150', 'SD-SUS-150', '本', 2, 3);
+    spiralStock[sus150s] = { qty2m:2, qty4m:0, qtyHalfM:0 };
+    customItems[customItems.length-1].material = 'SUS';
+    const galv150s = addCI('spiral', 'ガルバ スパイラルダクト φ150', 'SD-GALV-150', '本', 1, 3);
+    spiralStock[galv150s] = { qty2m:1, qty4m:0, qtyHalfM:0 };
+    customItems[customItems.length-1].material = 'ガルバ';
+
+    // ── ニップル追加 ──
+    addCI('nipple', 'ニップル φ100',  'NP-100', '個', 40, 5);
+    addCI('nipple', 'ニップル φ150',  'NP-150', '個', 26, 5);
+    addCI('nipple', 'ニップル φ125',  'NP-125', '個',  9, 5);
+    addCI('nipple', 'ニップル φ175',  'NP-175', '個',  7, 5);
+    addCI('nipple', 'ニップル φ200',  'NP-200', '個', 10, 5);
+    addCI('nipple', 'ニップル φ250',  'NP-250', '個', 13, 5);
+    addCI('nipple', 'ガルバ ニップル φ150', 'NP-150-GALV', '個', 2, 3);
+    customItems[customItems.length-1].material = 'ガルバ';
+    // SUS 150φ×3（上書き）
+    const sus150n = addCI('nipple', 'SUS ニップル φ150', 'NP-150-SUS2', '個', 3, 3);
+    customItems[customItems.length-1].material = 'SUS';
+
+    // ── 90°エルボ追加 ──
+    addCI('elbow90', 'エルボ 90° φ100', 'EL90-100', '個',  4, 3);
+    addCI('elbow90', 'エルボ 90° φ125', 'EL90-125', '個',  5, 3);
+    addCI('elbow90', 'エルボ 90° φ150', 'EL90-150', '個', 11, 3);
+    addCI('elbow90', 'エルボ 90° φ200', 'EL90-200', '個', 15, 3);
+    addCI('elbow90', 'エルボ 90° φ225', 'EL90-225', '個',  4, 3);
+    addCI('elbow90', 'エルボ 90° φ250', 'EL90-250', '個',  2, 3);
+    addCI('elbow90', 'SUS エルボ 90° φ150', 'EL90-150-SUS', '個', 3, 3);
+    customItems[customItems.length-1].material = 'SUS';
+
+    // ── 45°エルボ追加 ──
+    addCI('elbow45', 'エルボ 45° φ100', 'EL45-100', '個', 13, 3);
+    addCI('elbow45', 'エルボ 45° φ150', 'EL45-150', '個', 13, 3);
+    addCI('elbow45', 'エルボ 45° φ125', 'EL45-125', '個',  6, 3);
+    addCI('elbow45', 'エルボ 45° φ200', 'EL45-200', '個', 17, 3);
+    addCI('elbow45', 'エルボ 45° φ250', 'EL45-250', '個',  2, 3);
+    addCI('elbow45', 'エルボ 45° φ225', 'EL45-225', '個',  3, 3);
+    addCI('elbow45', 'エルボ 45° φ300', 'EL45-300', '個',  3, 3);
+    addCI('elbow45', 'SUS エルボ 45° φ125', 'EL45-125-SUS', '個', 3, 3);
+    customItems[customItems.length-1].material = 'SUS';
+    addCI('elbow45', 'SUS エルボ 45° φ150', 'EL45-150-SUS', '個', 2, 3);
+    customItems[customItems.length-1].material = 'SUS';
+
+    // ── キャップ追加 ──
+    addCI('cap', 'キャップ φ350',       'CP-350',    '個', 1, 3);
+    addCI('cap', 'キャップ φ300',       'CP-300',    '個', 1, 3);
+    addCI('cap', 'キャップ φ300 SP',    'CP-300-SP', '個', 1, 3);
+    addCI('cap', 'キャップ φ500 SP',    'CP-500-SP', '個', 1, 3);
+    addCI('cap', 'キャップ φ150',       'CP-150',    '個', 2, 3);
+    addCI('cap', 'キャップ φ200 SP',    'CP-200-SP', '個', 2, 3);
+
+    // ── カラー追加（フランジカラーとは別） ──
+    addCI('collar', 'カラー φ100', 'CL-100', '個', 4, 3);
+    addCI('collar', 'カラー φ150', 'CL-150', '個', 1, 3);
+    addCI('collar', 'カラー φ200', 'CL-200', '個', 1, 3);
+
+    // ── 金網 ──
+    addCI('kinami', '金網 φ150 SP', 'KN-150-SP', '個', 5, 3);
+    addCI('kinami', '金網 φ100 SP', 'KN-100-SP', '個', 1, 3);
+    addCI('kinami', '金網 φ200',    'KN-200',    '個', 1, 3);
+    addCI('kinami', '40メッシュ φ150', 'KN-40M-150', '個', 1, 3);
+
+    // ── キャンバス ──
+    addCI('canvas', 'ガラスクロス φ200',  'CV-GLS-200', '個', 2, 3);
+    addCI('canvas', 'ナイロン φ300',      'CV-NYL-300', '個', 1, 3);
+
+    // ── 分岐管・R管追加 ──
+    addCI('branch', 'RT管 φ200×φ150×φ150', 'RT-200-150-150', '個', 1, 3);
+    addCI('branch', 'T管 φ200 SP×φ150',    'T-200SP-150',    '個', 1, 3);
+    addCI('branch', 'T管 φ200×φ150',       'T-200-150',      '個', 1, 3);
+    addCI('branch', 'T管 φ200×φ200',       'T-200-200',      '個', 1, 3);
+    addCI('branch', 'RT管 φ250 SP×φ200×φ200', 'RT-250SP-200-200', '個', 1, 3);
+    addCI('r_pipe', 'R管 φ200×φ150',  'RP-200-150', '個', 1, 3);
+    addCI('r_pipe', 'R管 φ125×φ100',  'RP-125-100', '個', 1, 3);
+
+    // ── ピンキー ──
+    addCI('branch', 'ピンキー φ200×φ150', 'PK-200-150', '個', 1, 3);
+
+    save();
+    localStorage.setItem('dv3_initial_loaded','1');
+  }
+
+  renderList();
+});
+</script>
+</body>
+</html>
