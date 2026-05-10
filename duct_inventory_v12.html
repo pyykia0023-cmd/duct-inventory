@@ -778,6 +778,12 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       </div>
     </div>
 
+    <!-- 長さ入力（1.6tグループのみ表示） -->
+    <div class="field" id="steelLenBlock" style="display:none;">
+      <label>長さ（L）<span style="color:var(--text2);font-weight:400;text-transform:none;letter-spacing:0">任意</span></label>
+      <input type="number" id="steelLen" min="1" placeholder="例: 300" oninput="onSteelLenInput()">
+    </div>
+
     <!-- SP チェックボックス（対応グループのみ表示） -->
     <div class="field" id="spBlock" style="display:none;">
       <label style="text-transform:none;letter-spacing:0;">特記</label>
@@ -1289,12 +1295,16 @@ function onGroupChange() {
   document.getElementById('rpipeBlock').style.display      = isRpipe  ? '' : 'none';
   document.getElementById('flexiBlock').style.display      = isFlexi  ? '' : 'none';
   document.getElementById('sizeBlock').style.display       = showSize ? '' : 'none';
+  document.getElementById('steelLenBlock').style.display   = (gid === 'steel_16t') ? '' : 'none';
   document.getElementById('spBlock').style.display         = showSP   ? '' : 'none';
   document.getElementById('nameBlock').style.display       = (showSize || isBranch || isRpipe || isFlexi) ? 'none' : '';
 
   // SPチェックをリセット
   const spCheck = document.getElementById('spCheck');
   if (spCheck) spCheck.checked = false;
+  // 長さをリセット
+  const steelLen = document.getElementById('steelLen');
+  if (steelLen) steelLen.value = '';
 
   if (isBranch) {
     onBranchTypeChange();
@@ -1468,11 +1478,29 @@ function onSpCheckChange() {
   if (size) applyNameCode(gid, size);
 }
 
+function getSteelLen() {
+  const v = document.getElementById('steelLen')?.value;
+  return v ? parseInt(v) : null;
+}
+
+function onSteelLenInput() {
+  const gid = document.getElementById('newItemGroup').value;
+  if (gid !== 'steel_16t') return;
+  const sel = document.getElementById('sizeSelect');
+  const custom = document.getElementById('sizeCustom');
+  const size = sel && sel.value !== 'custom' && sel.value ? parseInt(sel.value)
+             : custom && custom.value ? parseInt(custom.value) : null;
+  if (size) applyNameCode(gid, size);
+}
+
 function applyNameCode(gid, size) {
-  const sp = isSPChecked() && SP_GROUPS.includes(gid);
+  const sp  = isSPChecked() && SP_GROUPS.includes(gid);
+  const len = (gid === 'steel_16t') ? getSteelLen() : null;
   const prefix = GROUP_PREFIX[gid] || groupById(gid).label;
-  document.getElementById('newName').value = `${prefix} φ${size}${sp ? ' SP' : ''}`;
-  document.getElementById('newCode').value = `${CODE_BASE[gid]||'IT'}-${size}${sp ? '-SP' : ''}`;
+  const lenStr = len ? ` ${len}L` : '';
+  const spStr  = sp  ? ' SP' : '';
+  document.getElementById('newName').value = `${prefix} φ${size}${lenStr}${spStr}`;
+  document.getElementById('newCode').value = `${CODE_BASE[gid]||'IT'}-${size}${len ? '-'+len+'L' : ''}${sp ? '-SP' : ''}`;
 }
 
 function showAddItemModal() {
