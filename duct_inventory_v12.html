@@ -764,6 +764,16 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       </div>
     </div>
 
+    <!-- バンド種別（bandグループのみ表示） -->
+    <div class="field" id="bandTypeBlock" style="display:none;">
+      <label>バンド種別</label>
+      <select id="bandType" onchange="onBandTypeChange()">
+        <option value="hang">吊りバンド</option>
+        <option value="u">Uバンド</option>
+        <option value="2hang">2点吊りバンド</option>
+      </select>
+    </div>
+
     <!-- サイズ入力（ダクト系カテゴリのとき表示） -->
     <div id="sizeBlock">
       <div class="field">
@@ -845,6 +855,7 @@ const FIXED_GROUPS = [
   { id:'flexi_other',  label:'その他フレキ',     icon:'🌿', color:'#14b8a6' },
   { id:'sub',    label:'副資材',       icon:'🧰', color:'#f97316' },
   { id:'hanger', label:'吊材',         icon:'🪝', color:'#64748b' },
+  { id:'band',   label:'バンド',       icon:'🔩', color:'#0ea5e9' },
 ];
 
 // スパイラルダクト 75φ〜300φ のデフォルト品目
@@ -978,6 +989,20 @@ let itemOrder     = JSON.parse(localStorage.getItem('dv3_item_order')    || '[]'
     localStorage.setItem('dv3_flexi',        JSON.stringify(flexiStock));
     localStorage.setItem('dv3_history',      JSON.stringify(history));
   }
+})();
+
+// ── VD 200φ 重複統合マイグレーション ──
+(function mergeVD200() {
+  const vdItems = customItems.filter(it => it.group === 'damper' && it.name === 'VD 200φ');
+  if (vdItems.length < 2) return;
+  // 在庫を合算して1件目に集約、残りを削除
+  const total = vdItems.reduce((sum, it) => sum + (it.qty || 0), 0);
+  vdItems[0].qty = total;
+  const removeIds = vdItems.slice(1).map(it => it.id);
+  customItems = customItems.filter(it => !removeIds.includes(it.id));
+  history.forEach(h => { if (removeIds.includes(h.itemId)) h.itemId = vdItems[0].id; });
+  localStorage.setItem('dv3_custom_items', JSON.stringify(customItems));
+  localStorage.setItem('dv3_history',      JSON.stringify(history));
 })();
 
 function getGroups() {
@@ -1246,13 +1271,13 @@ function cardHTML(it, g) {
 const DUCT_SIZES = [];
 for (let s=75; s<=500; s+=25) DUCT_SIZES.push(s);
 
-const SIZE_GROUPS = ['spiral','elbow90','elbow45','branch','r_pipe','nipple','collar','cap','steel_16t'];
-const SP_GROUPS   = ['elbow90','elbow45','branch','r_pipe','collar','cap','kinami','steel_16t','damper']; // SPチェックを表示するグループ
+const SIZE_GROUPS = ['spiral','elbow90','elbow45','branch','r_pipe','nipple','collar','cap','steel_16t','band'];
+const SP_GROUPS   = ['elbow90','elbow45','branch','r_pipe','collar','cap','kinami','steel_16t','damper'];
 const GROUP_PREFIX = {
   spiral:'スパイラルダクト', elbow90:'エルボ 90°', elbow45:'エルボ 45°', r_pipe:'R管',
-  nipple:'ニップル', collar:'カラー', cap:'キャップ', steel_16t:'1.6t',
+  nipple:'ニップル', collar:'カラー', cap:'キャップ', steel_16t:'1.6t', band:'バンド',
 };
-const CODE_BASE = { spiral:'SD', elbow90:'EL90', elbow45:'EL45', branch:'TB', r_pipe:'RP', nipple:'NP', collar:'CL', cap:'CP', steel_16t:'ST16' };
+const CODE_BASE = { spiral:'SD', elbow90:'EL90', elbow45:'EL45', branch:'TB', r_pipe:'RP', nipple:'NP', collar:'CL', cap:'CP', steel_16t:'ST16', band:'BD' };
 const BRANCH_2S = ['T管','Y管'];
 const BRANCH_3S = ['RT管','RY管'];
 
@@ -1285,19 +1310,21 @@ function getBranchSize(selId, customId) {
 
 function onGroupChange() {
   const gid = document.getElementById('newItemGroup').value;
+  const isBand   = gid === 'band';
   const isBranch = gid === 'branch';
   const isRpipe  = gid === 'r_pipe';
   const isFlexi = isFlexiGroup(gid);
   const showSize = SIZE_GROUPS.includes(gid) && !isBranch && !isRpipe && !isFlexi;
   const showSP   = SP_GROUPS.includes(gid);
 
+  document.getElementById('bandTypeBlock').style.display   = isBand   ? '' : 'none';
   document.getElementById('branchTypeBlock').style.display = isBranch ? '' : 'none';
   document.getElementById('rpipeBlock').style.display      = isRpipe  ? '' : 'none';
   document.getElementById('flexiBlock').style.display      = isFlexi  ? '' : 'none';
   document.getElementById('sizeBlock').style.display       = showSize ? '' : 'none';
   document.getElementById('steelLenBlock').style.display   = (gid === 'steel_16t') ? '' : 'none';
   document.getElementById('spBlock').style.display         = showSP   ? '' : 'none';
-  document.getElementById('nameBlock').style.display       = (showSize || isBranch || isRpipe || isFlexi) ? 'none' : '';
+  document.getElementById('nameBlock').style.display       = (showSize || isBand || isBranch || isRpipe || isFlexi) ? 'none' : '';
 
   // SPチェックをリセット
   const spCheck = document.getElementById('spCheck');
@@ -1306,7 +1333,12 @@ function onGroupChange() {
   const steelLen = document.getElementById('steelLen');
   if (steelLen) steelLen.value = '';
 
-  if (isBranch) {
+  if (isBand) {
+    document.getElementById('sizeSelect').innerHTML = buildSizeOptions();
+    document.getElementById('sizeCustomBlock').style.display = 'none';
+    document.getElementById('newName').value = '';
+    document.getElementById('newCode').value = '';
+  } else if (isBranch) {
     onBranchTypeChange();
   } else if (isRpipe) {
     setupBranchSelect('rpipeS1','rpipeS1c');
@@ -1493,12 +1525,37 @@ function onSteelLenInput() {
   if (size) applyNameCode(gid, size);
 }
 
+const BAND_TYPES = {
+  hang:  { label:'吊りバンド',    code:'hang' },
+  u:     { label:'Uバンド',       code:'U' },
+  '2hang':{ label:'2点吊りバンド', code:'2hang' },
+};
+
+function onBandTypeChange() {
+  const gid = document.getElementById('newItemGroup').value;
+  if (gid !== 'band') return;
+  const sel = document.getElementById('sizeSelect');
+  const custom = document.getElementById('sizeCustom');
+  const size = sel && sel.value !== 'custom' && sel.value ? parseInt(sel.value)
+             : custom && custom.value ? parseInt(custom.value) : null;
+  if (size) applyNameCode(gid, size);
+}
+
 function applyNameCode(gid, size) {
   const sp  = isSPChecked() && SP_GROUPS.includes(gid);
   const len = (gid === 'steel_16t') ? getSteelLen() : null;
-  const prefix = GROUP_PREFIX[gid] || groupById(gid).label;
   const lenStr = len ? ` ${len}L` : '';
   const spStr  = sp  ? ' SP' : '';
+
+  if (gid === 'band') {
+    const typeVal = document.getElementById('bandType')?.value || 'hang';
+    const bt = BAND_TYPES[typeVal];
+    document.getElementById('newName').value = `${bt.label} φ${size}`;
+    document.getElementById('newCode').value = `BD-${bt.code}-${size}`;
+    return;
+  }
+
+  const prefix = GROUP_PREFIX[gid] || groupById(gid).label;
   document.getElementById('newName').value = `${prefix} φ${size}${lenStr}${spStr}`;
   document.getElementById('newCode').value = `${CODE_BASE[gid]||'IT'}-${size}${len ? '-'+len+'L' : ''}${sp ? '-SP' : ''}`;
 }
