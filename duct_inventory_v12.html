@@ -432,7 +432,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
         <div class="type-toggle" style="gap:6px;">
           <div class="type-btn" id="len-2m" onclick="setLen('2m')">2m</div>
           <div class="type-btn" id="len-4m" onclick="setLen('4m')">4m</div>
-          <div class="type-btn" id="len-half" onclick="setLen('half')">半端</div>
+          <div class="type-btn" id="len-half" onclick="setLen('half')">半端1m</div>
         </div>
       </div>
       <div class="field" id="lenCustomBlock" style="display:none;">
@@ -468,6 +468,13 @@ canvas.inv-chart{width:100%;border-radius:6px;}
 
     <!-- 通常品目の数量 -->
     <div class="field" id="normalQtyBlock">
+      <div id="alumiKindBlock" style="display:none;margin-bottom:10px;">
+        <label>種類</label>
+        <div class="type-toggle" style="gap:6px;">
+          <div class="type-btn active-in" id="alumiKind-full" onclick="setAlumiKind('full')">1本（定尺）</div>
+          <div class="type-btn" id="alumiKind-half" onclick="setAlumiKind('half')">半端</div>
+        </div>
+      </div>
       <label>数量</label>
       <input type="number" id="moveQtyNormal" min="1" value="1">
     </div>
@@ -1099,14 +1106,28 @@ function getOrderedItems() {
   return sortItems(all);
 }
 
+// アルミフレキ（定尺＋半端を本数で管理）
+function hasAlumiHalf(it) { return !!it && (it.flexiType === 'alumi' || it.group === 'flexi_alumi'); }
+let alumiKind = 'full';
+function setAlumiKind(k) {
+  alumiKind = k;
+  ['full','half'].forEach(x => {
+    const el = document.getElementById('alumiKind-'+x);
+    if (el) el.className = 'type-btn' + (x===k ? ' active-in' : '');
+  });
+}
+
 function getAllItemsRaw() {
   return customItems.map(it => {
     if (it.group === 'spiral') {
       const s = spiralStock[it.id] || { qty2m:0, qty4m:0, qtyHalfM:0 };
-      return { ...it, qty: (s.qty2m||0)+(s.qty4m||0)+(s.qtyHalfM>0?1:0), spiralStock: s };
+      return { ...it, qty: (s.qty2m||0)+(s.qty4m||0)+(s.qtyHalfM||0), spiralStock: s };
     }
     if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
       return { ...it, qty: getFlexiTotalQty(it.id), flexiStockData: flexiStock[it.id]||{byLen:{}} };
+    }
+    if (hasAlumiHalf(it)) {
+      return { ...it, qty: (it.qty||0) + (it.halfQty||0), fullQty: it.qty||0, halfQty: it.halfQty||0 };
     }
     return it;
   });
@@ -1137,10 +1158,10 @@ function saveUndo() { try { localStorage.setItem('dv3_undo', JSON.stringify(undo
 
 // 操作前の在庫状態を記録
 function takeSnap() {
-  const qty = {};
-  customItems.forEach(it => { qty[it.id] = it.qty; });
+  const qty = {}, half = {};
+  customItems.forEach(it => { qty[it.id] = it.qty; half[it.id] = it.halfQty; });
   return {
-    qty,
+    qty, half,
     itemIds: customItems.map(it => it.id),
     histIds: new Set(history.map(h => h.id)),
     spiral: JSON.stringify(spiralStock),
@@ -1154,14 +1175,14 @@ function pushUndo(snap, label) {
   const itemSet = new Set(snap.itemIds);
   const addedItemIds = customItems.filter(it => !itemSet.has(it.id)).map(it => it.id);
   const addedHistIds = history.filter(h => !snap.histIds.has(h.id)).map(h => h.id);
-  const qtyChanged = customItems.some(it => itemSet.has(it.id) && snap.qty[it.id] !== it.qty);
+  const qtyChanged = customItems.some(it => itemSet.has(it.id) && (snap.qty[it.id] !== it.qty || snap.half[it.id] !== it.halfQty));
   const changed = addedItemIds.length || qtyChanged ||
     snap.spiral !== JSON.stringify(spiralStock) ||
     snap.flexi  !== JSON.stringify(flexiStock)  ||
     snap.overlay !== JSON.stringify(stockOverlay);
   if (!changed) return;
   undoStack.push({
-    label, at: Date.now(), qty: snap.qty,
+    label, at: Date.now(), qty: snap.qty, half: snap.half,
     spiral: snap.spiral, flexi: snap.flexi, overlay: snap.overlay,
     addedItemIds, addedHistIds,
   });
@@ -1174,7 +1195,12 @@ function pushUndo(snap, label) {
 function doUndo() {
   const u = undoStack.pop();
   if (!u) return null;
-  customItems.forEach(it => { if (Object.prototype.hasOwnProperty.call(u.qty, it.id)) it.qty = u.qty[it.id]; });
+  customItems.forEach(it => {
+    if (Object.prototype.hasOwnProperty.call(u.qty, it.id)) it.qty = u.qty[it.id];
+    if (u.half && Object.prototype.hasOwnProperty.call(u.half, it.id)) {
+      if (u.half[it.id] === undefined) delete it.halfQty; else it.halfQty = u.half[it.id];
+    }
+  });
   if (u.addedItemIds && u.addedItemIds.length) {
     const rm = new Set(u.addedItemIds);
     customItems = customItems.filter(it => !rm.has(it.id));
@@ -1334,7 +1360,7 @@ function cardHTML(it, g) {
     const parts = [];
     if (ss.qty2m>0)    parts.push(`2m×${ss.qty2m}`);
     if (ss.qty4m>0)    parts.push(`4m×${ss.qty4m}`);
-    if (ss.qtyHalfM>0) parts.push(`半端${ss.qtyHalfM}m`);
+    if (ss.qtyHalfM>0) parts.push(`半端${ss.qtyHalfM}本`);
     const detail = parts.length ? parts.join(' / ') : '在庫なし';
     qtyArea = `
       <div class="qty">${totalM.toFixed(1)}<span class="qty-unit">m</span></div>
@@ -1349,6 +1375,11 @@ function cardHTML(it, g) {
     qtyArea = `
       <div class="qty">${totalM.toFixed(1)}<span class="qty-unit">m</span></div>
       <div style="font-size:9px;color:var(--text2);font-family:var(--mono);margin-top:2px;text-align:right;">${detail}</div>
+      <div><span class="status-dot" style="background:${s.color}"></span><span class="status-label" style="color:${s.color}">${s.label}</span></div>`;
+  } else if (hasAlumiHalf(it) && it.halfQty > 0) {
+    qtyArea = `
+      <div class="qty">${it.qty}<span class="qty-unit">${it.unit}</span></div>
+      <div style="font-size:9px;color:var(--text2);font-family:var(--mono);margin-top:2px;text-align:right;">定尺${it.fullQty} / 半端${it.halfQty}</div>
       <div><span class="status-dot" style="background:${s.color}"></span><span class="status-label" style="color:${s.color}">${s.label}</span></div>`;
   } else {
     qtyArea = `
@@ -1712,12 +1743,12 @@ function showDetail(id, isFixed) {
           <span style="font-size:11px;color:var(--text2);">本</span>
         </div>
       </div>
-      <div class="detail-row"><span class="d-label">半端</span>
+      <div class="detail-row"><span class="d-label">半端1m 本数</span>
         <div style="display:flex;align-items:center;gap:8px;">
-          <input type="number" id="adjHalf-${id}" min="0" step="0.1"
-            style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:14px;font-family:var(--mono);"
-            value="${(ss.qtyHalfM||0).toFixed(1)}" oninput="adjTemp[${id}].qtyHalfM=parseFloat(this.value)||0">
-          <span style="font-size:11px;color:var(--text2);">m</span>
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qtyHalfM',-1)">−</button>
+          <span id="adjHalf-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${ss.qtyHalfM||0}</span>
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qtyHalfM',1)">＋</button>
+          <span style="font-size:11px;color:var(--text2);">本</span>
         </div>
       </div>
       <button class="submit-btn" onclick="saveAdjustSpiral(${id})" style="background:#6366f1;margin-top:12px;">調整を保存</button>`;
@@ -1743,6 +1774,23 @@ function showDetail(id, isFixed) {
       <div class="detail-row"><span class="d-label">合計</span><span class="d-value" style="color:${s.color}">${totalM.toFixed(1)} m</span></div>
       ${rows || `<div style="padding:10px 0;font-size:12px;color:var(--text2);">在庫なし</div>`}
       <button class="submit-btn" onclick="saveAdjustFlexi(${id})" style="background:#6366f1;margin-top:12px;">調整を保存</button>`;
+  } else if (hasAlumiHalf(it)) {
+    adjTemp[id] = { full: it.fullQty||0, half: it.halfQty||0 };
+    const row = (key, label, v) => `
+      <div class="detail-row"><span class="d-label">${label}</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjAlumi(${id},'${key}',-1)">−</button>
+          <span id="adjAl-${key}-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${v}</span>
+          <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjAlumi(${id},'${key}',1)">＋</button>
+          <span style="font-size:11px;color:var(--text2);">本</span>
+        </div>
+      </div>`;
+    stockSection = `
+      <div class="detail-row"><span class="d-label">合計</span><span class="d-value" style="color:${s.color}">${it.qty} ${it.unit}</span></div>
+      <div class="detail-row"><span class="d-label">最小在庫</span><span class="d-value">${it.minQty} ${it.unit}</span></div>
+      ${row('full','1本（定尺）',it.fullQty||0)}
+      ${row('half','半端',it.halfQty||0)}
+      <button class="submit-btn" onclick="saveAdjustAlumi(${id})" style="background:#6366f1;margin-top:12px;">調整を保存</button>`;
   } else {
     adjTemp[id] = it.qty;
     stockSection = `
@@ -1812,15 +1860,13 @@ function saveEditFields(id) {
 function adjSpiral(id, key, delta) {
   if (!adjTemp[id]) adjTemp[id]={ qty2m:0, qty4m:0, qtyHalfM:0 };
   adjTemp[id][key] = Math.max(0, (adjTemp[id][key]||0) + delta);
-  const elId = key==='qty2m' ? `adj2m-${id}` : `adj4m-${id}`;
+  const elId = key==='qty2m' ? `adj2m-${id}` : key==='qty4m' ? `adj4m-${id}` : `adjHalf-${id}`;
   document.getElementById(elId).textContent = adjTemp[id][key];
 }
 
 function saveAdjustSpiral(id) {
   const t = adjTemp[id]; if(!t) return;
   const _snap = takeSnap();
-  const half = parseFloat(document.getElementById(`adjHalf-${id}`)?.value)||0;
-  t.qtyHalfM = half;
   // 材質保存
   const matEl = document.getElementById('detailMaterial');
   const ci = customItems.find(x=>x.id===id);
@@ -1876,6 +1922,29 @@ function saveAdjustFlexi(id) {
   renderList();
 }
 
+
+function adjAlumi(id, key, delta) {
+  if (!adjTemp[id] || typeof adjTemp[id] !== 'object') adjTemp[id] = { full:0, half:0 };
+  adjTemp[id][key] = Math.max(0, (adjTemp[id][key]||0) + delta);
+  const el = document.getElementById(`adjAl-${key}-${id}`);
+  if (el) el.textContent = adjTemp[id][key];
+}
+function saveAdjustAlumi(id) {
+  const ci = customItems.find(x=>x.id===id); if (!ci) return;
+  const _snap = takeSnap();
+  const t = adjTemp[id] || { full: ci.qty||0, half: ci.halfQty||0 };
+  const matEl = document.getElementById('detailMaterial');
+  if (matEl) ci.material = matEl.value;
+  const date = new Date().toISOString().slice(0,10);
+  const dF = t.full - (ci.qty||0), dH = t.half - (ci.halfQty||0);
+  if (dF) history.unshift({ id:Date.now(), itemId:id, itemName:ci.name, group:ci.group, type:dF>0?'in':'out', qty:Math.abs(dF), qtyUnit:'本', date, note:'手動調整' });
+  if (dH) history.unshift({ id:Date.now()+0.5, itemId:id, itemName:ci.name, group:ci.group, type:dH>0?'in':'out', qty:Math.abs(dH), qtyUnit:'本', alumiHalf:true, date, note:'半端　手動調整' });
+  ci.qty = t.full; ci.halfQty = t.half;
+  save(); adjTemp={};
+  pushUndo(_snap, `手動調整：${ci.name}`);
+  document.getElementById('detailModal').classList.remove('show');
+  renderList();
+}
 
 function adjQty(id, delta) {
   adjTemp[id]=Math.max(0,(adjTemp[id]??0)+delta);
@@ -1933,6 +2002,7 @@ function shortMoveLabel(it) {
     if (cut.trim()) n = cut;
   }
   n = n.replace(/(\d(?:\.\d)?t)(?=φ)/g, '$1 ').replace(/\s+/g, ' ').trim();
+  if (hasAlumiHalf(it)) return `${n}（${it.fullQty||0}本${it.halfQty?'＋半端'+it.halfQty:''}）`;
   return `${n}（${it.qty}${it.unit||''}）`;
 }
 
@@ -1972,6 +2042,7 @@ function onMoveItemChange() {
   document.getElementById('newItemInlineBlock').style.display = isNew ? '' : 'none';
 
   if (isNew) {
+    document.getElementById('alumiKindBlock').style.display = 'none';
     document.getElementById('spiralLenBlock').style.display  = 'none';
     document.getElementById('flexiLenBlock').style.display   = 'none';
     document.getElementById('normalQtyBlock').style.display  = '';
@@ -1986,6 +2057,9 @@ function onMoveItemChange() {
   document.getElementById('spiralLenBlock').style.display  = spiral    ? '' : 'none';
   document.getElementById('flexiLenBlock').style.display   = flexiLen  ? '' : 'none';
   document.getElementById('normalQtyBlock').style.display  = (spiral||flexiLen) ? 'none' : '';
+  const _alumi = !spiral && !flexiLen && hasAlumiHalf(getAllItems().find(x=>x.id==itemId));
+  document.getElementById('alumiKindBlock').style.display = _alumi ? '' : 'none';
+  setAlumiKind('full');
 
   if (spiral) {
     setLen('2m');
@@ -2038,17 +2112,13 @@ function setLen(val) {
     el.className = 'type-btn' + (k===val ? ' active-in' : '');
   });
   const customBlock = document.getElementById('lenCustomBlock');
-  customBlock.style.display = val==='half' ? '' : 'none';
-  if (val !== 'half') updateSpiralSummary();
-  else {
-    document.getElementById('spiralSummary').style.display = 'none';
-  }
+  customBlock.style.display = 'none'; // 半端は1m固定
+  updateSpiralSummary();
 }
 
 function updateSpiralSummary() {
   const qty = parseInt(document.getElementById('moveQty').value) || 0;
-  const lenM = selectedLen==='2m' ? 2 : selectedLen==='4m' ? 4 :
-    parseFloat(document.getElementById('lenCustom')?.value) || 0;
+  const lenM = selectedLen==='2m' ? 2 : selectedLen==='4m' ? 4 : selectedLen==='half' ? 1 : 0;
   const total = (qty * lenM).toFixed(1);
   const summaryEl = document.getElementById('spiralSummary');
   const textEl = document.getElementById('spiralSummaryText');
@@ -2105,20 +2175,14 @@ function submitMove() {
     if (!qty || qty <= 0) { alert('本数を入力してください'); return; }
     if (!selectedLen) { alert('長さを選択してください'); return; }
 
-    let lenM;
-    if (selectedLen==='2m') lenM=2;
-    else if (selectedLen==='4m') lenM=4;
-    else {
-      lenM = parseFloat(document.getElementById('lenCustom').value);
-      if (!lenM||lenM<=0) { alert('半端の長さを入力してください'); return; }
-    }
+    const lenM = selectedLen==='2m' ? 2 : selectedLen==='4m' ? 4 : 1; // 半端は1m固定
 
     // 在庫確認（出庫時）
     const ss = spiralStock[itemId] || { qty2m:0, qty4m:0, qtyHalfM:0 };
     if (moveType==='out') {
       if (selectedLen==='2m'  && (ss.qty2m||0) < qty)  { alert(`2m在庫不足 (現在: ${ss.qty2m||0}本)`); return; }
       if (selectedLen==='4m'  && (ss.qty4m||0) < qty)  { alert(`4m在庫不足 (現在: ${ss.qty4m||0}本)`); return; }
-      if (selectedLen==='half'&& (ss.qtyHalfM||0) < lenM) { alert(`半端在庫不足 (現在: ${ss.qtyHalfM||0}m)`); return; }
+      if (selectedLen==='half'&& (ss.qtyHalfM||0) < qty)  { alert(`半端在庫不足 (現在: ${ss.qtyHalfM||0}本)`); return; }
     }
 
     // spiralStock更新
@@ -2126,15 +2190,15 @@ function submitMove() {
     const sign = moveType==='in' ? 1 : -1;
     if (selectedLen==='2m')   spiralStock[itemId].qty2m   = Math.max(0,(spiralStock[itemId].qty2m||0)  + sign*qty);
     if (selectedLen==='4m')   spiralStock[itemId].qty4m   = Math.max(0,(spiralStock[itemId].qty4m||0)  + sign*qty);
-    if (selectedLen==='half') spiralStock[itemId].qtyHalfM= Math.max(0,(spiralStock[itemId].qtyHalfM||0)+sign*lenM);
+    if (selectedLen==='half') spiralStock[itemId].qtyHalfM= Math.max(0,(spiralStock[itemId].qtyHalfM||0)+sign*qty);
 
-    const totalM = (selectedLen==='half' ? lenM : lenM*qty).toFixed(1);
-    const lenLabel = selectedLen==='half' ? `${lenM}m（半端）` : `${lenM}m`;
-    note = `${lenLabel} × ${selectedLen==='half'?'1本':qty+'本'} = ${totalM}m` + (noteInput?`　${noteInput}`:'');
+    const totalM = (lenM*qty).toFixed(1);
+    const lenLabel = selectedLen==='half' ? `半端1m` : `${lenM}m`;
+    note = `${lenLabel} × ${qty}本 = ${totalM}m` + (noteInput?`　${noteInput}`:'');
 
     history.unshift({id:Date.now(), itemId, itemName:it.name, group:'spiral',
-      type:moveType, qty: selectedLen==='half' ? lenM : qty,
-      qtyUnit: selectedLen==='half' ? 'm' : '本',
+      type:moveType, qty,
+      qtyUnit: '本',
       lenType: selectedLen, lenM, date, note});
 
   } else if (isFlexiLen(itemId)) {
@@ -2163,6 +2227,18 @@ function submitMove() {
     populateMoveItems();
     return;
 
+  } else if (hasAlumiHalf(it)) {
+    qty = parseInt(document.getElementById('moveQtyNormal').value);
+    if (!qty||qty<=0) { alert('数量を入力してください'); return; }
+    const ci = customItems.find(x=>x.id==itemId);
+    if (!ci) { alert('品目が見つかりません'); return; }
+    const isHalf = alumiKind === 'half';
+    const cur = isHalf ? (ci.halfQty||0) : (ci.qty||0);
+    if (moveType==='out' && cur < qty) { alert(`${isHalf?'半端':'定尺'}の在庫不足です (現在: ${cur}本)`); return; }
+    const nv = cur + (moveType==='in'?qty:-qty);
+    if (isHalf) ci.halfQty = nv; else ci.qty = nv;
+    note = (isHalf ? '半端' : '') + (isHalf && noteInput ? '　' : '') + noteInput;
+    history.unshift({id:Date.now(), itemId, itemName:it.name, group:it.group, type:moveType, qty, qtyUnit:'本', alumiHalf:isHalf, date, note});
   } else {
     qty = parseInt(document.getElementById('moveQtyNormal').value);
     if (!qty||qty<=0) { alert('数量を入力してください'); return; }
@@ -2181,7 +2257,8 @@ function submitMove() {
   if (document.getElementById('lenCustom')) document.getElementById('lenCustom').value='';
   document.getElementById('spiralSummary').style.display='none';
   const _lbl = isSpiral(itemId)
-    ? `${_mv}：${it.name} ${selectedLen==='half' ? qty+'m（半端）' : (selectedLen==='4m'?'4m':'2m')+'×'+qty+'本'}`
+    ? `${_mv}：${it.name} ${selectedLen==='half' ? '半端1m×'+qty+'本' : (selectedLen==='4m'?'4m':'2m')+'×'+qty+'本'}`
+    : hasAlumiHalf(it) ? `${_mv}：${it.name} ${alumiKind==='half'?'半端':''}${qty}本`
     : `${_mv}：${it.name} ${qty}${it.unit||''}`;
   if (isSpiral(itemId)) setLen('2m');
 
@@ -2697,7 +2774,7 @@ function buildStockSummaryForAI() {
     let stock;
     if (it.group==='spiral') {
       const ss = spiralStock[it.id]||{qty2m:0,qty4m:0,qtyHalfM:0};
-      stock = `${getSpiralTotalM(it.id).toFixed(1)}m (2m×${ss.qty2m||0}本, 4m×${ss.qty4m||0}本, 半端${ss.qtyHalfM||0}m)`;
+      stock = `${getSpiralTotalM(it.id).toFixed(1)}m (2m×${ss.qty2m||0}本, 4m×${ss.qty4m||0}本, 半端1m×${ss.qtyHalfM||0}本)`;
     } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
       const fs = flexiStock[it.id]||{byLen:{}};
       const parts = Object.entries(fs.byLen||{}).filter(([,v])=>v>0).map(([l,c])=>`${l}m×${c}本`).join(', ');
@@ -2812,7 +2889,7 @@ function doExportExcel(items, dateVal) {
   const spiralItems = items.filter(it=>it.group==='spiral');
   if (spiralItems.length) {
     const spHeader = [['スパイラルダクト 在庫詳細', '', '', '', ''], [`棚卸日: ${dateVal}`,'','','',''], [],
-      ['品名','品番','2m 本数','4m 本数','半端(m)','合計(m)','最小在庫(m)']];
+      ['品名','品番','2m 本数','4m 本数','半端1m 本数','合計(m)','最小在庫(m)']];
     const spRows = spiralItems.map(it => {
       const ss = spiralStock[it.id]||{qty2m:0,qty4m:0,qtyHalfM:0};
       return [it.name, it.code||'', ss.qty2m||0, ss.qty4m||0, ss.qtyHalfM||0,
