@@ -2396,9 +2396,11 @@ function showTidyModal() {
   const plan = tidyPlan();
   const dups = duplicateIdSet();
   const el = document.getElementById('tidyContent');
-  const rows = plan.map(p => `<div style="padding:5px 0;border-bottom:1px solid var(--border);">
+  const rows = plan.map(p => `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer;">
+      <input type="checkbox" class="tidy-chk" data-id="${p.it.id}" checked onchange="updateTidyBtn()" style="width:20px;height:20px;margin-top:2px;flex-shrink:0;">
+      <div style="flex:1;min-width:0;">
       <div style="color:var(--text2);text-decoration:line-through;">${escHTML(p.it.name)}</div>
-      <div style="color:var(--text);">→ <b>${escHTML(p.to)}</b>${p.to===p.it.name.replace(/\s+/g,' ').trim()?'<span style="color:var(--text2);font-size:11px;">（余分な空白を削除）</span>':''}</div></div>`).join('');
+      <div style="color:var(--text);">→ <b>${escHTML(p.to)}</b>${p.to===p.it.name.replace(/\s+/g,' ').trim()?'<span style="color:var(--text2);font-size:11px;">（余分な空白を削除）</span>':''}</div></div></label>`).join('');
   el.innerHTML = `
     <div class="modal-handle"></div>
     <h2>🧹 品目名をそろえる</h2>
@@ -2406,21 +2408,33 @@ function showTidyModal() {
       <p style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:8px;">
         材質（SUS・ガルバ・塩ビ）を品名の頭に付け、「150φ」を「φ150」に、余分な空白を消します。<br>
         在庫数・履歴・棚のQRはそのままです。変更前の状態は自動保存に残ります。</p>
+      <div style="display:flex;gap:8px;margin-bottom:6px;">
+        <button class="btn btn-ghost" style="flex:1;padding:6px;font-size:12px;" onclick="setAllTidy(true)">すべて選ぶ</button>
+        <button class="btn btn-ghost" style="flex:1;padding:6px;font-size:12px;" onclick="setAllTidy(false)">すべて外す</button>
+      </div>
       <div style="font-size:13px;line-height:1.5;max-height:45vh;overflow:auto;margin-bottom:12px;">${rows}</div>
-      <button class="submit-btn" style="background:#0ea5e9;" onclick="applyTidy()">${plan.length}件をこの内容でそろえる</button>
+      <button class="submit-btn" id="tidyApplyBtn" style="background:#0ea5e9;" onclick="applyTidy()">${plan.length}件をそろえる</button>
       <button class="btn btn-ghost" style="width:100%;margin-top:8px;" onclick="skipTidy()">今はしない</button>`
     : `<p style="font-size:13px;color:var(--text2);margin-bottom:12px;">そろえる必要のある品目名はありません ✅</p>
        <button class="btn btn-ghost" style="width:100%;" onclick="skipTidy()">閉じる</button>`}
     ${dups.size ? `<p style="font-size:12px;color:#eab308;margin-top:12px;line-height:1.7;">⚠ 同じ名前の品目が${dups.size}件あります。在庫一覧で「⚠同名あり」の付いた品目を開き、「ほかの品目にまとめる」で1つにできます。</p>` : ''}`;
   document.getElementById('tidyModal').classList.add('show');
 }
+function updateTidyBtn() {
+  const n = document.querySelectorAll('.tidy-chk:checked').length;
+  const b = document.getElementById('tidyApplyBtn'); if (!b) return;
+  b.textContent = n ? `チェックした${n}件をそろえる` : 'そろえる品目を選んでください';
+  b.disabled = !n; b.style.opacity = n ? '' : '.5';
+}
+function setAllTidy(on) { document.querySelectorAll('.tidy-chk').forEach(c => c.checked = on); updateTidyBtn(); }
 function skipTidy() {
   try { localStorage.setItem('dv3_name_tidy_asked', '1'); } catch(e) {}
   document.getElementById('tidyModal').classList.remove('show');
 }
 async function applyTidy() {
-  const plan = tidyPlan();
-  if (!plan.length) { skipTidy(); return; }
+  const picked = new Set([...document.querySelectorAll('.tidy-chk:checked')].map(c => parseFloat(c.dataset.id)));
+  const plan = tidyPlan().filter(p => picked.has(p.it.id));
+  if (!plan.length) return;
   try { await saveSnapshot('pre', '品目名をそろえる前'); } catch (e) {
     if (!confirm('今の状態を退避できませんでした。\nこのまま品目名をそろえますか？')) return;
   }
