@@ -1924,11 +1924,23 @@ function populateMoveCat() {
   populateMoveItems();
 }
 
+// 品目選択リスト用の短い表示名（カテゴリ名と重なる語を省いて1行に収める）
+function shortMoveLabel(it) {
+  let n = it.name || '';
+  const pre = GROUP_PREFIX[it.group];
+  if (pre) {
+    const cut = n.split(pre).join(' ');
+    if (cut.trim()) n = cut;
+  }
+  n = n.replace(/(\d(?:\.\d)?t)(?=φ)/g, '$1 ').replace(/\s+/g, ' ').trim();
+  return `${n}（${it.qty}${it.unit||''}）`;
+}
+
 function populateMoveItems() {
   const gid=document.getElementById('moveCat').value;
   const items = getAllItems().filter(it=>it.group===gid);
   document.getElementById('moveItem').innerHTML=
-    items.map(it=>`<option value="${it.id}">${it.name} (在庫:${it.qty}${it.unit})</option>`).join('')
+    items.map(it=>`<option value="${it.id}">${shortMoveLabel(it)}</option>`).join('')
     + `<option value="__new__">＋ 新規入力（未登録品目）</option>`;
   onMoveItemChange();
 }
