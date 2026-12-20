@@ -1261,9 +1261,17 @@ function branchRank(name) {
   const m = (name||'').match(/(?:^|\s)(T管|RT管|Y管|RY管|クロス管)/);
   return m ? { 'T管':0, 'RT管':1, 'Y管':2, 'RY管':3, 'クロス管':4 }[m[1]] : 5;
 }
+// バンドの種類順：吊りバンド → Uバンド → 2点吊りバンド → その他
+function bandRank(name) {
+  const n = name || '';
+  if (/2点吊り/.test(n)) return 2;
+  if (/Uバンド/.test(n)) return 1;
+  if (/吊りバンド/.test(n)) return 0;
+  return 3;
+}
 function connRank(name) { return /FG/.test(name||'') ? 2 : /SP/.test(name||'') ? 1 : 0; }
 
-// グループ内の品目をソート：(エルボは角度) → 材質（亜鉛→ガルバ→SUS→塩ビ）→ 主サイズ → 2番目以降のサイズ → R → SP/FG → 品名
+// グループ内の品目をソート：(エルボは角度) → 材質（亜鉛→ガルバ→SUS→塩ビ）→ (分岐管・バンドは種類) → 主サイズ → 2番目以降のサイズ → R → SP/FG → 品名
 function sortItems(items) {
   return [...items].sort((a, b) => {
     // カテゴリが違う品目どうしはカテゴリでまとめる（並び順を一貫させるため）
@@ -1278,6 +1286,9 @@ function sortItems(items) {
     if (matA !== matB) return matA - matB;
     if (a.group === 'branch' && b.group === 'branch') {
       const bd = branchRank(a.name) - branchRank(b.name); if (bd) return bd;
+    }
+    if (a.group === 'band' && b.group === 'band') {
+      const bd = bandRank(a.name) - bandRank(b.name); if (bd) return bd;
     }
     const sa = extractSizes(a.name), sb = extractSizes(b.name);
     for (let i = 0; i < Math.max(sa.length, sb.length, 1); i++) {
