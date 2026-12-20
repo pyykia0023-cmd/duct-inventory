@@ -635,6 +635,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       在庫・履歴・カテゴリをJSONファイルに書き出します。<br>
       別のデバイスや再インストール時にも復元できます。
     </p>
+    <div id="lastBackupInfo" style="font-size:12px;color:var(--text2);margin-bottom:8px;"></div>
     <button class="submit-btn" onclick="exportData()" style="background:#6366f1;">⬇ バックアップを保存（エクスポート）</button>
     <div style="margin-top:12px;">
       <label style="display:block;font-size:11px;color:var(--text2);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">📂 バックアップから復元（インポート）</label>
@@ -658,7 +659,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     <div id="qrPanel-group">
       <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.6;">
         カテゴリごとに1枚。棚エリアの入口に貼るのがおすすめです。<br>
-        <span style="color:var(--green);font-weight:700;">全部で${getGroups().length}枚</span>で済みます。
+        <span style="color:var(--green);font-weight:700;">全部で<span id="qrGroupCount">-</span>枚</span>で済みます。
       </p>
       <button class="submit-btn" style="background:#0ea5e9;margin-bottom:10px;" onclick="printGroupQrLabels()">🖨 グループQRを全部印刷</button>
       <div id="qrGroupGrid" class="qr-label-grid"></div>
@@ -1124,6 +1125,12 @@ function setAlumiKind(k) {
   });
 }
 
+// 端末の時刻（日本時間）で YYYY-MM-DD を返す
+function ymd(d) {
+  d = d || new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
 function getAllItemsRaw() {
   return customItems.map(it => {
     if (it.group === 'spiral') {
@@ -1274,6 +1281,7 @@ function switchTab(tab) {
     t.classList.toggle('active', ['list','move','site','history','summary','settings'][i]===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.getElementById('view-'+tab).classList.add('active');
+  if (tab==='list')     renderList();
   if (tab==='move')     { populateMoveCat(); renderNoteTags(); }
   if (tab==='site')     initSiteTab();
   if (tab==='history')  { populateHistCatFilter(); renderHistory(); }
@@ -1315,7 +1323,7 @@ function renderList() {
   let alertHTML = '';
   if (outOfStock.length) alertHTML += `<div class="alert-bar">🔴 欠品: ${outOfStock.slice(0,3).map(a=>a.name).join('、')}${outOfStock.length>3?` 他${outOfStock.length-3}件`:''}</div>`;
   if (alerts.length)     alertHTML += `<div class="alert-bar">⚠️ 在庫少: ${alerts.slice(0,3).map(a=>a.name).join('、')}${alerts.length>3?` 他${alerts.length-3}件`:''}</div>`;
-  document.getElementById('alertArea').innerHTML = alertHTML;
+  document.getElementById('alertArea').innerHTML = backupReminderHTML() + alertHTML;
 
   const el = document.getElementById('itemList');
   if (!filtered.length) { el.innerHTML=`<div class="empty-state"><div class="emoji">📭</div><p>品目がありません</p></div>`; return; }
@@ -1887,7 +1895,7 @@ function saveAdjustSpiral(id) {
     const it = getAllItems().find(x=>x.id===id);
     history.unshift({id:Date.now(),itemId:id,itemName:it?.name||'',group:'spiral',
       type:diffM>0?'in':'out', qty:Math.abs(diffM), qtyUnit:'m',
-      date:new Date().toISOString().slice(0,10), note:'手動調整'});
+      date:ymd(new Date()), note:'手動調整'});
   }
   save(); adjTemp={};
   pushUndo(_snap, `手動調整：${getAllItems().find(x=>x.id===id)?.name||''}`);
@@ -1921,7 +1929,7 @@ function saveAdjustFlexi(id) {
   if (diffM!==0) {
     history.unshift({id:Date.now(), itemId:id, itemName:it?.name||'', group: it?.group||'flexi_other',
       type:diffM>0?'in':'out', qty:Math.abs(diffM), qtyUnit:'m',
-      date:new Date().toISOString().slice(0,10), note:'手動調整'});
+      date:ymd(new Date()), note:'手動調整'});
   }
   save(); adjTemp={};
   pushUndo(_snap, `手動調整：${it?.name||''}`);
@@ -1942,7 +1950,7 @@ function saveAdjustAlumi(id) {
   const t = adjTemp[id] || { full: ci.qty||0, half: ci.halfQty||0 };
   const matEl = document.getElementById('detailMaterial');
   if (matEl) ci.material = matEl.value;
-  const date = new Date().toISOString().slice(0,10);
+  const date = ymd(new Date());
   const dF = t.full - (ci.qty||0), dH = t.half - (ci.halfQty||0);
   if (dF) history.unshift({ id:Date.now(), itemId:id, itemName:ci.name, group:ci.group, type:dF>0?'in':'out', qty:Math.abs(dF), qtyUnit:'本', date, note:'手動調整' });
   if (dH) history.unshift({ id:Date.now()+0.5, itemId:id, itemName:ci.name, group:ci.group, type:dH>0?'in':'out', qty:Math.abs(dH), qtyUnit:'本', alumiHalf:true, date, note:'半端　手動調整' });
@@ -1966,7 +1974,7 @@ function saveAdjust(id, isFixed) {
   if (ci && matEl) ci.material = matEl.value;
   if (diff!==0) {
     if (ci) ci.qty=nq;
-    history.unshift({ id:Date.now(), itemId:id, itemName:it.name, group:it.group, type:diff>0?'in':'out', qty:Math.abs(diff), date:new Date().toISOString().slice(0,10), note:'手動調整' });
+    history.unshift({ id:Date.now(), itemId:id, itemName:it.name, group:it.group, type:diff>0?'in':'out', qty:Math.abs(diff), date:ymd(new Date()), note:'手動調整' });
   }
   save(); adjTemp={};
   pushUndo(_snap, `手動調整：${it.name}　${it.qty} → ${nq}`);
@@ -2101,7 +2109,7 @@ function onMoveItemChange() {
   setAlumiKind('full');
 
   if (spiral) {
-    setLen('2m');
+    setLen(lastSpiralLen || '2m');
   } else if (flexiLen) {
     const it = getAllItems().find(x=>x.id==itemId);
     const ft = getFlexiType(it);
@@ -2144,8 +2152,10 @@ function updateFlexiSummary() {
   } else { box.style.display='none'; }
 }
 
+let lastSpiralLen = '2m';
 function setLen(val) {
   selectedLen = val;
+  if (val) lastSpiralLen = val;
   ['2m','4m','half'].forEach(k => {
     const el = document.getElementById('len-'+k);
     el.className = 'type-btn' + (k===val ? ' active-in' : '');
@@ -2171,7 +2181,7 @@ function updateSpiralSummary() {
 
 function submitMove() {
   const moveItemVal = document.getElementById('moveItem').value;
-  const date = document.getElementById('moveDate').value || new Date().toISOString().slice(0,10);
+  const date = document.getElementById('moveDate').value || ymd(new Date());
   const noteInput = document.getElementById('moveNote').value.trim();
   const _snap = takeSnap();
   const _mv = moveType==='in'?'入庫':'出庫';
@@ -2299,7 +2309,6 @@ function submitMove() {
     ? `${_mv}：${it.name} ${selectedLen==='half' ? '半端1m×'+qty+'本' : (selectedLen==='4m'?'4m':'2m')+'×'+qty+'本'}`
     : hasAlumiHalf(it) ? `${_mv}：${it.name} ${alumiKind==='half'?'半端':''}${qty}本`
     : `${_mv}：${it.name} ${qty}${it.unit||''}`;
-  if (isSpiral(itemId)) setLen('2m');
 
   pushUndo(_snap, _lbl);
   populateMoveItems();
@@ -2356,8 +2365,7 @@ function clearAllHistory() {
   const name=document.getElementById('histItemFilter').value;
   const targetCount=history.filter(h=>(!gid||h.group===gid)&&(!name||h.itemName===name)).length;
   if(!confirm(`表示中の履歴 ${targetCount}件 を削除しますか？\n（在庫数には影響しません）`)) return;
-  history = history.filter(h=>!(!gid||h.group===gid)||(!name||h.itemName!==name));
-  if (!gid && !name) history = [];
+  history = history.filter(h=>!((!gid||h.group===gid)&&(!name||h.itemName===name)));
   save();
   populateHistCatFilter();
 }
@@ -2368,7 +2376,7 @@ function clearAllHistory() {
 function renderSummary() {
   const allItems=getAllItems();
   const total=allItems.length, low=allItems.filter(it=>it.qty<it.minQty).length;
-  const today=new Date().toISOString().slice(0,10);
+  const today=ymd(new Date());
   const inT=history.filter(h=>h.date===today&&h.type==='in').reduce((a,b)=>a+b.qty,0);
   const outT=history.filter(h=>h.date===today&&h.type==='out').reduce((a,b)=>a+b.qty,0);
   document.getElementById('summaryGrid').innerHTML=`
@@ -2422,14 +2430,14 @@ function drawWeeklyChart() {
   for (let w = 7; w >= 0; w--) {
     const d = new Date(now);
     d.setDate(d.getDate() - w * 7);
-    const wd = d.toISOString().slice(0,10);
+    const wd = ymd(d);
     // 週の開始日（月曜）
     const start = new Date(d);
-    start.setDate(d.getDate() - d.getDay() + 1);
+    start.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
-    const sStr = start.toISOString().slice(0,10);
-    const eStr = end.toISOString().slice(0,10);
+    const sStr = ymd(start);
+    const eStr = ymd(end);
     const inQ = history.filter(h=>h.type==='in'&&h.date>=sStr&&h.date<=eStr).reduce((a,b)=>a+b.qty,0);
     const outQ = history.filter(h=>h.type==='out'&&h.date>=sStr&&h.date<=eStr).reduce((a,b)=>a+b.qty,0);
     const label = `${start.getMonth()+1}/${start.getDate()}`;
@@ -2839,12 +2847,12 @@ function initPrintSettings() {
     groups.filter(g=>used.includes(g.id))
       .map(g=>`<option value="${g.id}">${g.icon} ${g.label}</option>`).join('');
   const dateEl = document.getElementById('printDate');
-  if (dateEl) dateEl.value = new Date().toISOString().slice(0,10);
+  if (dateEl) dateEl.value = ymd(new Date());
 }
 
 function printInventory() {
   const gid = document.getElementById('printGroupFilter')?.value || 'all';
-  const dateVal = document.getElementById('printDate')?.value || new Date().toISOString().slice(0,10);
+  const dateVal = document.getElementById('printDate')?.value || ymd(new Date());
 
   // 印刷ヘッダーを更新
   const ph = document.getElementById('printHeader');
@@ -2869,7 +2877,7 @@ function printInventory() {
 
 function exportExcel() {
   const gid = document.getElementById('printGroupFilter')?.value || 'all';
-  const dateVal = document.getElementById('printDate')?.value || new Date().toISOString().slice(0,10);
+  const dateVal = document.getElementById('printDate')?.value || ymd(new Date());
   const allItems = getAllItems();
   const filtered = gid === 'all' ? allItems : allItems.filter(it=>it.group===gid);
 
@@ -3025,6 +3033,7 @@ function initQrSettings() {
 
 // ─── グループ別QR ───
 function renderGroupQrLabels() {
+  const _qc = document.getElementById('qrGroupCount'); if (_qc) _qc.textContent = getGroups().length;
   const grid = document.getElementById('qrGroupGrid');
   if (!grid) return;
   grid.innerHTML = '';
@@ -3357,7 +3366,7 @@ let slipTabMode   = 'photo';
 function showSlipScanner() {
   document.getElementById('slipScanPanel').style.display = '';
   document.getElementById('moveFormCard').style.display  = 'none';
-  document.getElementById('slipDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('slipDate').value = ymd(new Date());
   document.getElementById('slipResult').innerHTML = '';
 }
 
@@ -3494,7 +3503,7 @@ function renderSlipResult(items) {
 
 function registerSlipItems() {
   const items = window._slipItems || [];
-  const date  = document.getElementById('slipDate').value || new Date().toISOString().slice(0,10);
+  const date  = document.getElementById('slipDate').value || ymd(new Date());
   const note  = document.getElementById('slipNote').value.trim();
   const type  = slipMoveType;
   let count = 0;
@@ -3544,12 +3553,41 @@ function exportData() {
   const blob = new Blob([json], { type: 'application/json' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
-  const date = new Date().toISOString().slice(0,10).replace(/-/g,'');
+  const date = ymd(new Date()).replace(/-/g,'');
   a.href     = url;
   a.download = `duct_inventory_${date}.json`;
   a.click();
   URL.revokeObjectURL(url);
+  try { localStorage.setItem('dv3_last_backup', new Date().toISOString()); } catch(e) {}
+  renderBackupInfo();
+  try { renderList(); } catch(e) {}
 }
+
+const BACKUP_REMIND_DAYS = 7;
+function backupDaysAgo() {
+  const t = localStorage.getItem('dv3_last_backup');
+  if (!t) return null;
+  return Math.floor((Date.now() - new Date(t).getTime()) / 86400000);
+}
+function backupReminderHTML() {
+  if (!history.length) return '';
+  const d = backupDaysAgo();
+  if (d !== null && d < BACKUP_REMIND_DAYS) return '';
+  const msg = d === null ? 'まだバックアップしていません' : `最後のバックアップから${d}日たっています`;
+  return `<div class="alert-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-color:#6366f1;background:rgba(99,102,241,.12);color:var(--text);">
+    <span>💾 ${msg}</span>
+    <button class="btn" style="background:#6366f1;color:#fff;padding:6px 10px;font-size:12px;white-space:nowrap;" onclick="exportData()">今すぐ保存</button>
+  </div>`;
+}
+function renderBackupInfo() {
+  const el = document.getElementById('lastBackupInfo');
+  if (!el) return;
+  const t = localStorage.getItem('dv3_last_backup');
+  if (!t) { el.textContent = '最後のバックアップ：まだありません'; return; }
+  const dt = new Date(t), d = backupDaysAgo();
+  el.textContent = `最後のバックアップ：${dt.getFullYear()}/${dt.getMonth()+1}/${dt.getDate()}（${d===0?'今日':d+'日前'}）`;
+}
+document.addEventListener('DOMContentLoaded', renderBackupInfo);
 
 function importData(event) {
   const file = event.target.files[0];
@@ -3748,7 +3786,7 @@ function closeModal(id, e) {
 // ══════════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', () => {
   const moveDateEl = document.getElementById('moveDate');
-  if (moveDateEl) moveDateEl.value = new Date().toISOString().slice(0,10);
+  if (moveDateEl) moveDateEl.value = ymd(new Date());
 
   const moveQtyEl = document.getElementById('moveQty');
   if (moveQtyEl) moveQtyEl.addEventListener('input', updateSpiralSummary);
