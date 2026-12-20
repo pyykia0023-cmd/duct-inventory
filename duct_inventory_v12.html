@@ -711,7 +711,8 @@ canvas.inv-chart{width:100%;border-radius:6px;}
 <div class="modal-overlay" id="addItemModal" onclick="closeModal('addItemModal',event)">
   <div class="modal">
     <div class="modal-handle"></div>
-    <h2>品目を追加</h2>
+    <h2 id="addItemTitle">品目を追加</h2>
+    <div id="addForMoveNote" style="display:none;font-size:12px;color:var(--text2);margin:-6px 0 12px;line-height:1.6;">追加すると入出庫画面に戻り、この品目が選ばれた状態になります。数量を入れて登録してください。</div>
     <div class="field"><label>カテゴリ</label><select id="newItemGroup" onchange="onGroupChange()"></select></div>
 
     <!-- 分岐管の種別（branch のとき表示） -->
@@ -723,6 +724,8 @@ canvas.inv-chart{width:100%;border-radius:6px;}
           <option value="RT管">RT管</option>
           <option value="Y管">Y管</option>
           <option value="RY管">RY管</option>
+          <option value="クロス管">クロス管</option>
+          <option value="その他">その他（品名を手入力）</option>
         </select>
       </div>
       <!-- T管・Y管：主管φ × 枝管φ -->
@@ -736,6 +739,29 @@ canvas.inv-chart{width:100%;border-radius:6px;}
           <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchS2sp" onchange="buildBranchName()"> SP</span></label>
           <select id="branchS2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchS2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+      </div>
+      <!-- クロス管：主管φ × 主管φ × 枝管φ × 枝管φ -->
+      <div id="branchSize4" style="display:none;">
+        <div class="field">
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ①（φ）<span class="sp-mini"><input type="checkbox" id="branchX1sp" onchange="buildBranchName()"> SP</span></label>
+          <select id="branchX1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchX1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ②（φ）<span class="sp-mini"><input type="checkbox" id="branchX2sp" onchange="buildBranchName()"> SP</span></label>
+          <select id="branchX2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchX2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ①（φ）<span class="sp-mini"><input type="checkbox" id="branchX3sp" onchange="buildBranchName()"> SP</span></label>
+          <select id="branchX3" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchX3c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ②（φ）<span class="sp-mini"><input type="checkbox" id="branchX4sp" onchange="buildBranchName()"> SP</span></label>
+          <select id="branchX4" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
+          <input type="number" id="branchX4c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
       </div>
       <!-- RT管・RY管：主管φ × 中間φ × 枝管φ -->
@@ -859,9 +885,9 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       </select>
     </div>
     <div class="field"><label>単位</label><input type="text" id="newUnit" placeholder="例: 本・枚・m"></div>
-    <div class="field"><label>初期在庫数</label><input type="number" id="newQty" min="0" value="0"></div>
+    <div class="field" id="newQtyField"><label>初期在庫数</label><input type="number" id="newQty" min="0" value="0"></div>
     <div class="field"><label>最小在庫（アラート）</label><input type="number" id="newMin" min="0" value="5"></div>
-    <button class="submit-btn" onclick="addItem()">追加する</button>
+    <button class="submit-btn" id="addItemBtn" onclick="addItem()">追加する</button>
   </div>
 </div>
 
@@ -1448,6 +1474,7 @@ const GROUP_PREFIX = {
 const CODE_BASE = { spiral:'SD', elbow90:'EL90', elbow45:'EL45', branch:'TB', r_pipe:'RP', nipple:'NP', collar:'CL', cap:'CP', steel_16t:'ST16', band:'BD' };
 const BRANCH_2S = ['T管','Y管'];
 const BRANCH_3S = ['RT管','RY管'];
+const BRANCH_4S = ['クロス管'];
 
 function buildSizeOptions() {
   return `<option value="">── 選択 ──</option>` +
@@ -1584,19 +1611,34 @@ function addItem() {
   const qty    = parseInt(document.getElementById('newQty').value)||0;
   const minQty = parseInt(document.getElementById('newMin').value)||5;
   const flexiTypeId = isFlexi ? document.getElementById('flexiType').value : undefined;
-  customItems.push({ id:Date.now() + Math.floor(Math.random() * 1e9), group:gid, name, code, material, unit, qty, minQty, fixed:false,
+  const newId = Date.now() + Math.floor(Math.random() * 1e9);
+  customItems.push({ id:newId, group:gid, name, code, material, unit, qty: addForMove ? 0 : qty, minQty, fixed:false,
     ...(flexiTypeId ? { flexiType: flexiTypeId } : {}) });
   save();
   document.getElementById('addItemModal').classList.remove('show');
   renderList();
+  if (addForMove) {
+    addForMove = false; setAddItemMode(false);
+    populateMoveCat();
+    document.getElementById('moveCat').value = gid;
+    populateMoveItems();
+    document.getElementById('moveItem').value = String(newId);
+    onMoveItemChange();
+    showUndoToast(`✅「${name}」を追加しました。数量を入れて登録してください`, false);
+  }
 }
 
 function onBranchTypeChange() {
   const type = document.getElementById('branchType').value;
   const is2 = BRANCH_2S.includes(type);
   const is3 = BRANCH_3S.includes(type);
+  const is4 = BRANCH_4S.includes(type);
+  const isOther = type === 'その他';
   document.getElementById('branchSize2').style.display = is2 ? '' : 'none';
   document.getElementById('branchSize3').style.display = is3 ? '' : 'none';
+  document.getElementById('branchSize4').style.display = is4 ? '' : 'none';
+  document.getElementById('nameBlock').style.display   = isOther ? '' : 'none';
+  if (is4) ['branchX1','branchX2','branchX3','branchX4'].forEach(id=>setupBranchSelect(id, id+'c'));
   if (is2) {
     setupBranchSelect('branchS1','branchS1c');
     setupBranchSelect('branchS2','branchS2c');
@@ -1611,19 +1653,19 @@ function onBranchTypeChange() {
 
 function buildBranchName() {
   const type = document.getElementById('branchType').value;
+  if (type === 'その他') return; // 品名は手入力
   const is2 = BRANCH_2S.includes(type);
-  const sizes = is2
-    ? [getBranchSize('branchS1','branchS1c'), getBranchSize('branchS2','branchS2c')]
-    : [getBranchSize('branchR1','branchR1c'), getBranchSize('branchR2','branchR2c'), getBranchSize('branchR3','branchR3c')];
+  const is4 = BRANCH_4S.includes(type);
+  const ids = is2 ? ['branchS1','branchS2'] : is4 ? ['branchX1','branchX2','branchX3','branchX4'] : ['branchR1','branchR2','branchR3'];
+  const sizes = ids.map(id=>getBranchSize(id, id+'c'));
   if (sizes.some(s=>!s)) {
     document.getElementById('newName').value = '';
     document.getElementById('newCode').value = '';
     return;
   }
-  const ids = is2 ? ['branchS1','branchS2'] : ['branchR1','branchR2','branchR3'];
   const sps = ids.map(portSP);
   const sizeStr = sizes.map((s,i)=>`φ${s}${sps[i]?' SP':''}`).join('×');
-  const codeType = type.replace('管','');
+  const codeType = type === 'クロス管' ? 'X' : type.replace('管','');
   document.getElementById('newName').value = `${type} ${sizeStr}`;
   document.getElementById('newCode').value = `${codeType}-${sizes.map((s,i)=>s+(sps[i]?'SP':'')).join('-')}`;
 }
@@ -1744,8 +1786,33 @@ function showAddItemModal() {
   document.getElementById('newQty').value=0;
   document.getElementById('newMin').value=5;
   document.getElementById('newMaterial').value='亜鉛';
+  addForMove = false;
+  setAddItemMode(false);
   onGroupChange();
   document.getElementById('addItemModal').classList.add('show');
+}
+
+// 入出庫の「＋新規入力」から品目追加画面を開く
+let addForMove = false;
+function setAddItemMode(forMove) {
+  document.getElementById('addItemTitle').textContent = forMove ? '新規品目を登録' : '品目を追加';
+  document.getElementById('addForMoveNote').style.display = forMove ? '' : 'none';
+  document.getElementById('newQtyField').style.display = forMove ? 'none' : '';
+  document.getElementById('addItemBtn').textContent = forMove ? '追加して入出庫へ' : '追加する';
+}
+function openAddItemForMove(prevVal) {
+  const gid = document.getElementById('moveCat').value;
+  showAddItemModal();
+  if ([...document.getElementById('newItemGroup').options].some(o=>o.value===gid)) {
+    document.getElementById('newItemGroup').value = gid;
+    onGroupChange();
+  }
+  addForMove = true;
+  setAddItemMode(true);
+  // 選択を元に戻しておく（キャンセルしたときのため）
+  const sel = document.getElementById('moveItem');
+  sel.value = prevVal && [...sel.options].some(o=>o.value===prevVal && o.value!=='__new__') ? prevVal : (sel.options[0]?.value || '');
+  if (sel.value === '__new__') sel.value = '';
 }
 
 // ══════════════════════════════════════════════
@@ -2050,7 +2117,8 @@ function populateMoveItems() {
   const items = getAllItems().filter(it=>it.group===gid);
   const _prevMoveItem = document.getElementById('moveItem').value;
   document.getElementById('moveItem').innerHTML=
-    items.map(it=>`<option value="${it.id}">${shortMoveLabel(it)}</option>`).join('')
+    (items.length ? '' : `<option value="">── 品目なし ──</option>`)
+    + items.map(it=>`<option value="${it.id}">${shortMoveLabel(it)}</option>`).join('')
     + `<option value="__new__">＋ 新規入力（未登録品目）</option>`;
   // 登録後も同じ品目を選んだままにする
   const _sel = document.getElementById('moveItem');
@@ -2191,7 +2259,11 @@ function updatePickAfter() {
   el.style.color = after < 0 ? 'var(--red)' : '';
 }
 
+let _lastMoveItemVal = '';
 function onMoveItemChange() {
+  const _v = document.getElementById('moveItem').value;
+  if (_v === '__new__') { openAddItemForMove(_lastMoveItemVal); }
+  _lastMoveItemVal = document.getElementById('moveItem').value;
   _onMoveItemChangeCore();
   const val = document.getElementById('moveItem').value;
   renderMoveStockInfo(val && val !== '__new__' ? parseFloat(val) : null);
