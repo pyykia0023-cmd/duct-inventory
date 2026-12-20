@@ -1175,11 +1175,18 @@ function extractR(name) {
   const m = (name||'').match(/(\d(?:\.\d)?)R(?![A-Za-z])/);
   return m ? parseFloat(m[1]) : 0;
 }
+// 分岐管の種類順：T管 → RT管 → Y管 → RY管 → クロス管 → その他
+function branchRank(name) {
+  const m = (name||'').match(/(?:^|\s)(T管|RT管|Y管|RY管|クロス管)/);
+  return m ? { 'T管':0, 'RT管':1, 'Y管':2, 'RY管':3, 'クロス管':4 }[m[1]] : 5;
+}
 function connRank(name) { return /FG/.test(name||'') ? 2 : /SP/.test(name||'') ? 1 : 0; }
 
 // グループ内の品目をソート：(エルボは角度) → 材質（亜鉛→ガルバ→SUS→塩ビ）→ 主サイズ → 2番目以降のサイズ → R → SP/FG → 品名
 function sortItems(items) {
   return [...items].sort((a, b) => {
+    // カテゴリが違う品目どうしはカテゴリでまとめる（並び順を一貫させるため）
+    if (a.group !== b.group) return String(a.group) < String(b.group) ? -1 : 1;
     if ((a.group === 'elbow90' || a.group === 'elbow45') &&
         (b.group === 'elbow90' || b.group === 'elbow45')) {
       const angleDiff = extractAngle(a.name) - extractAngle(b.name);
@@ -1188,6 +1195,9 @@ function sortItems(items) {
     const matA = MATERIAL_ORDER[materialOf(a)] ?? 0;
     const matB = MATERIAL_ORDER[materialOf(b)] ?? 0;
     if (matA !== matB) return matA - matB;
+    if (a.group === 'branch' && b.group === 'branch') {
+      const bd = branchRank(a.name) - branchRank(b.name); if (bd) return bd;
+    }
     const sa = extractSizes(a.name), sb = extractSizes(b.name);
     for (let i = 0; i < Math.max(sa.length, sb.length, 1); i++) {
       const x = sa[i] ?? (i === 0 ? 9999 : 0), y = sb[i] ?? (i === 0 ? 9999 : 0);
