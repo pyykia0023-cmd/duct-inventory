@@ -803,6 +803,14 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       </select>
     </div>
 
+    <div class="field" id="kinamiTypeBlock" style="display:none;">
+      <label>種類</label>
+      <select id="kinamiType" onchange="onSpCheckChange()">
+        <option value="金網">金網</option>
+        <option value="40メッシュ">40メッシュ</option>
+      </select>
+    </div>
+
     <!-- サイズ入力（ダクト系カテゴリのとき表示） -->
     <div id="sizeBlock">
       <div class="field">
@@ -1431,7 +1439,7 @@ function cardHTML(it, g) {
 const DUCT_SIZES = [];
 for (let s=75; s<=500; s+=25) DUCT_SIZES.push(s);
 
-const SIZE_GROUPS = ['spiral','elbow90','elbow45','branch','r_pipe','nipple','collar','cap','steel_16t','band'];
+const SIZE_GROUPS = ['spiral','elbow90','elbow45','branch','r_pipe','nipple','collar','cap','kinami','steel_16t','band'];
 const SP_GROUPS   = ['elbow90','elbow45','branch','r_pipe','collar','cap','kinami','steel_16t','damper'];
 const GROUP_PREFIX = {
   spiral:'スパイラルダクト', elbow90:'エルボ 90°', elbow45:'エルボ 45°', r_pipe:'R管',
@@ -1482,6 +1490,7 @@ function onGroupChange() {
   const showSP   = SP_GROUPS.includes(gid) && !isBranch && !isRpipe; // 分岐管・R管はサイズごとにSP
 
   document.getElementById('bandTypeBlock').style.display   = isBand   ? '' : 'none';
+  document.getElementById('kinamiTypeBlock').style.display = gid === 'kinami' ? '' : 'none';
   document.getElementById('branchTypeBlock').style.display = isBranch ? '' : 'none';
   document.getElementById('rpipeBlock').style.display      = isRpipe  ? '' : 'none';
   document.getElementById('flexiBlock').style.display      = isFlexi  ? '' : 'none';
@@ -1720,9 +1729,11 @@ function applyNameCode(gid, size) {
     return;
   }
 
-  const prefix = GROUP_PREFIX[gid] || groupById(gid).label;
+  const kType = gid === 'kinami' ? (document.getElementById('kinamiType')?.value || '金網') : null;
+  const prefix = kType || GROUP_PREFIX[gid] || groupById(gid).label;
+  const codeBase = kType ? (kType === '40メッシュ' ? 'M40' : 'KA') : (CODE_BASE[gid]||'IT');
   document.getElementById('newName').value = `${prefix} φ${size}${lenStr}${spStr}`;
-  document.getElementById('newCode').value = `${CODE_BASE[gid]||'IT'}-${size}${len ? '-'+len+'L' : ''}${sp ? '-SP' : ''}`;
+  document.getElementById('newCode').value = `${codeBase}-${size}${len ? '-'+len+'L' : ''}${sp ? '-SP' : ''}`;
 }
 
 function showAddItemModal() {
