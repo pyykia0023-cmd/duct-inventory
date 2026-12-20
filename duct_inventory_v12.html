@@ -19,6 +19,12 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:1
 /* ── Header ── */
 header{background:var(--surface);border-bottom:2px solid var(--accent);padding:14px 18px;position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:10px;}
 .logo{width:34px;height:34px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;}
+.undo-btn{margin-left:auto;background:var(--surface2);color:var(--accent2);border:1px solid var(--accent);border-radius:8px;padding:7px 11px;font-size:13px;font-weight:700;font-family:var(--sans);cursor:pointer;display:none;white-space:nowrap;}
+.undo-btn.show{display:block;} .undo-btn:active{transform:scale(.96);}
+.undo-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#262a3a;border:1px solid var(--accent);color:var(--text);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;z-index:3000;box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;width:min(380px,calc(100vw - 24px));justify-content:space-between;}
+.undo-toast.show{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0);}
+.undo-toast .msg{font-size:13px;line-height:1.4;}
+.undo-toast button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;font-family:var(--sans);white-space:nowrap;cursor:pointer;}
 header h1{font-size:17px;font-weight:900;letter-spacing:.05em;}
 header .sub{font-size:10px;color:var(--text2);font-family:var(--mono);}
 
@@ -296,7 +302,9 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     <h1>ダクト材 在庫管理</h1>
     <div class="sub">DUCT INVENTORY SYSTEM</div>
   </div>
+  <button class="undo-btn" id="undoBtn" onclick="undoFromHeader()">↩ 戻す</button>
 </header>
+<div class="undo-toast" id="undoToast"><div class="msg" id="undoToastMsg"></div><button id="undoToastBtn" onclick="undoFromToast()">元に戻す</button></div>
 
 <div class="tabs">
   <button class="tab active" onclick="switchTab('list')">📦 在庫</button>
@@ -1119,6 +1127,106 @@ function save() {
   localStorage.setItem('dv3_item_order',    JSON.stringify(itemOrder));
 }
 
+// ══════════════════════════════════════════════
+//  元に戻す（直前の在庫変更を取り消す）
+// ══════════════════════════════════════════════
+const UNDO_MAX = 10;
+let undoStack = [];
+try { undoStack = JSON.parse(localStorage.getItem('dv3_undo') || '[]'); } catch(e) { undoStack = []; }
+function saveUndo() { try { localStorage.setItem('dv3_undo', JSON.stringify(undoStack)); } catch(e) {} }
+
+// 操作前の在庫状態を記録
+function takeSnap() {
+  const qty = {};
+  customItems.forEach(it => { qty[it.id] = it.qty; });
+  return {
+    qty,
+    itemIds: customItems.map(it => it.id),
+    histIds: new Set(history.map(h => h.id)),
+    spiral: JSON.stringify(spiralStock),
+    flexi:  JSON.stringify(flexiStock),
+    overlay: JSON.stringify(stockOverlay),
+  };
+}
+
+// 操作後に呼ぶ：変化があれば取り消し用に保存してトースト表示
+function pushUndo(snap, label) {
+  const itemSet = new Set(snap.itemIds);
+  const addedItemIds = customItems.filter(it => !itemSet.has(it.id)).map(it => it.id);
+  const addedHistIds = history.filter(h => !snap.histIds.has(h.id)).map(h => h.id);
+  const qtyChanged = customItems.some(it => itemSet.has(it.id) && snap.qty[it.id] !== it.qty);
+  const changed = addedItemIds.length || qtyChanged ||
+    snap.spiral !== JSON.stringify(spiralStock) ||
+    snap.flexi  !== JSON.stringify(flexiStock)  ||
+    snap.overlay !== JSON.stringify(stockOverlay);
+  if (!changed) return;
+  undoStack.push({
+    label, at: Date.now(), qty: snap.qty,
+    spiral: snap.spiral, flexi: snap.flexi, overlay: snap.overlay,
+    addedItemIds, addedHistIds,
+  });
+  if (undoStack.length > UNDO_MAX) undoStack = undoStack.slice(-UNDO_MAX);
+  saveUndo();
+  updateUndoBtn();
+  showUndoToast('✅ ' + label, true);
+}
+
+function doUndo() {
+  const u = undoStack.pop();
+  if (!u) return null;
+  customItems.forEach(it => { if (Object.prototype.hasOwnProperty.call(u.qty, it.id)) it.qty = u.qty[it.id]; });
+  if (u.addedItemIds && u.addedItemIds.length) {
+    const rm = new Set(u.addedItemIds);
+    customItems = customItems.filter(it => !rm.has(it.id));
+  }
+  spiralStock  = JSON.parse(u.spiral);
+  flexiStock   = JSON.parse(u.flexi);
+  stockOverlay = JSON.parse(u.overlay);
+  if (u.addedHistIds && u.addedHistIds.length) {
+    const rmH = new Set(u.addedHistIds);
+    history = history.filter(h => !rmH.has(h.id));
+  }
+  save(); saveUndo(); updateUndoBtn();
+  refreshAfterUndo();
+  showUndoToast('↩ 元に戻しました：' + u.label, false);
+  return u;
+}
+
+function undoFromToast() { hideUndoToast(); doUndo(); }
+function undoFromHeader() {
+  const u = undoStack[undoStack.length - 1];
+  if (!u) return;
+  if (!confirm(`直前の操作を元に戻しますか？\n\n「${u.label}」`)) return;
+  doUndo();
+}
+
+function refreshAfterUndo() {
+  [renderList, populateMoveItems, populateHistCatFilter].forEach(fn => { try { fn(); } catch(e) {} });
+}
+
+function updateUndoBtn() {
+  const b = document.getElementById('undoBtn');
+  if (!b) return;
+  b.textContent = `↩ 戻す(${undoStack.length})`;
+  b.classList.toggle('show', undoStack.length > 0);
+}
+
+let undoToastTimer = null;
+function showUndoToast(msg, withBtn) {
+  const t = document.getElementById('undoToast');
+  if (!t) return;
+  document.getElementById('undoToastMsg').textContent = msg;
+  document.getElementById('undoToastBtn').style.display = withBtn ? '' : 'none';
+  t.classList.add('show');
+  clearTimeout(undoToastTimer);
+  undoToastTimer = setTimeout(hideUndoToast, withBtn ? 7000 : 2500);
+}
+function hideUndoToast() {
+  const t = document.getElementById('undoToast');
+  if (t) t.classList.remove('show');
+}
+document.addEventListener('DOMContentLoaded', updateUndoBtn);
+
 function statusColor(it) {
   if (it.qty <= 0)        return { color:'#ef4444', label:'欠品' };
   if (it.qty < it.minQty) return { color:'#eab308', label:'残少' };
@@ -1710,6 +1818,7 @@ function adjSpiral(id, key, delta) {
 
 function saveAdjustSpiral(id) {
   const t = adjTemp[id]; if(!t) return;
+  const _snap = takeSnap();
   const half = parseFloat(document.getElementById(`adjHalf-${id}`)?.value)||0;
   t.qtyHalfM = half;
   // 材質保存
@@ -1728,6 +1837,7 @@ function saveAdjustSpiral(id) {
       date:new Date().toISOString().slice(0,10), note:'手動調整'});
   }
   save(); adjTemp={};
+  pushUndo(_snap, `手動調整：${getAllItems().find(x=>x.id===id)?.name||''}`);
   document.getElementById('detailModal').classList.remove('show');
   renderList();
 }
@@ -1742,6 +1852,7 @@ function adjFlexiLen(id, len, delta) {
 
 function saveAdjustFlexi(id) {
   const it = getAllItems().find(x=>x.id===id);
+  const _snap = takeSnap();
   // 材質保存
   const matEl = document.getElementById('detailMaterial');
   const ci = customItems.find(x=>x.id===id);
@@ -1760,6 +1871,7 @@ function saveAdjustFlexi(id) {
       date:new Date().toISOString().slice(0,10), note:'手動調整'});
   }
   save(); adjTemp={};
+  pushUndo(_snap, `手動調整：${it?.name||''}`);
   document.getElementById('detailModal').classList.remove('show');
   renderList();
 }
@@ -1771,6 +1883,7 @@ function adjQty(id, delta) {
 }
 function saveAdjust(id, isFixed) {
   const it=getAllItems().find(x=>x.id===id);
+  const _snap = takeSnap();
   const nq=adjTemp[id]??it.qty, diff=nq-it.qty;
   const matEl = document.getElementById('detailMaterial');
   const ci = customItems.find(x=>x.id===id);
@@ -1780,6 +1893,7 @@ function saveAdjust(id, isFixed) {
     history.unshift({ id:Date.now(), itemId:id, itemName:it.name, group:it.group, type:diff>0?'in':'out', qty:Math.abs(diff), date:new Date().toISOString().slice(0,10), note:'手動調整' });
   }
   save(); adjTemp={};
+  pushUndo(_snap, `手動調整：${it.name}　${it.qty} → ${nq}`);
   document.getElementById('detailModal').classList.remove('show');
   renderList();
 }
@@ -1938,6 +2052,8 @@ function submitMove() {
   const moveItemVal = document.getElementById('moveItem').value;
   const date = document.getElementById('moveDate').value || new Date().toISOString().slice(0,10);
   const noteInput = document.getElementById('moveNote').value.trim();
+  const _snap = takeSnap();
+  const _mv = moveType==='in'?'入庫':'出庫';
 
   // ── 新規品目登録 ──
   if (moveItemVal === '__new__') {
@@ -1960,7 +2076,7 @@ function submitMove() {
     document.getElementById('moveQtyNormal').value = 1;
     document.getElementById('moveNote').value = '';
     document.getElementById('newItemInlineBlock').style.display = 'none';
-    alert(`✅ 「${name}」を登録して${moveType==='in'?'入庫':'出庫'}しました`);
+    pushUndo(_snap, `新規登録＋${_mv}：${name} ${qty}${unit}`);
     populateMoveCat();
     renderList();
     return;
@@ -2031,7 +2147,7 @@ function submitMove() {
     document.getElementById('flexiQty').value=1;
     document.getElementById('flexiSummaryBox').style.display='none';
     document.getElementById('moveNote').value='';
-    alert(`${moveType==='in'?'入庫':'出庫'}しました ✓`);
+    pushUndo(_snap, `${_mv}：${it.name} ${lenM}m×${qty}本`);
     populateMoveItems();
     return;
 
@@ -2052,9 +2168,12 @@ function submitMove() {
   document.getElementById('moveNote').value='';
   if (document.getElementById('lenCustom')) document.getElementById('lenCustom').value='';
   document.getElementById('spiralSummary').style.display='none';
+  const _lbl = isSpiral(itemId)
+    ? `${_mv}：${it.name} ${selectedLen==='half' ? qty+'m（半端）' : (selectedLen==='4m'?'4m':'2m')+'×'+qty+'本'}`
+    : `${_mv}：${it.name} ${qty}${it.unit||''}`;
   if (isSpiral(itemId)) setLen('2m');
 
-  alert(`${moveType==='in'?'入庫':'出庫'}しました ✓`);
+  pushUndo(_snap, _lbl);
   populateMoveItems();
 }
 
@@ -3251,6 +3370,7 @@ function registerSlipItems() {
   const note  = document.getElementById('slipNote').value.trim();
   const type  = slipMoveType;
   let count = 0;
+  const _snap = takeSnap();
 
   items.forEach((it, i) => {
     const checked = document.getElementById('slipCheck-'+i)?.checked;
@@ -3273,7 +3393,7 @@ function registerSlipItems() {
 
   if (!count) { alert('登録する品目を選択してください'); return; }
   save();
-  alert(`✅ ${count}品目を${type==='in'?'入庫':'出庫'}登録しました`);
+  pushUndo(_snap, `伝票${type==='in'?'入庫':'出庫'}：${count}品目`);
   hideSlipScanner();
   renderList();
 }
@@ -3319,6 +3439,7 @@ function importData(event) {
       flexiStock   = data.flexiStock    || {};
       history      = data.history       || [];
       save();
+      undoStack = []; saveUndo(); updateUndoBtn();
       renderList();
       alert('✅ 復元しました！');
     } catch(err) {
