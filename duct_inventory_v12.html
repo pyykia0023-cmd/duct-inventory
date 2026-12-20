@@ -94,6 +94,9 @@ header .sub{font-size:10px;color:var(--text2);font-family:var(--mono);}
 .field select,.field input[type=number],.field input[type=text],.field input[type=date],.field textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;-webkit-appearance:none;}
 .field select:focus,.field input:focus,.field textarea:focus{border-color:var(--accent);}
 .field textarea{resize:vertical;min-height:66px;}
+#pastePanel textarea,#pastePanel select,#pastePanel input[type=number],#pastePanel input[type=text],#pastePanel input[type=date]{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 11px;color:var(--text);font-size:14px;font-family:var(--sans);outline:none;-webkit-appearance:none;}
+#pastePanel textarea{font-family:var(--mono);font-size:13px;width:100%;}
+#pastePanel select:focus,#pastePanel input:focus,#pastePanel textarea:focus{border-color:var(--accent);}
 .type-toggle{display:flex;gap:8px;}
 .type-btn{flex:1;padding:11px;border-radius:8px;border:2px solid var(--border);background:var(--surface2);color:var(--text2);font-size:13px;font-weight:700;cursor:pointer;text-align:center;transition:all .15s;}
 .type-btn.active-in{border-color:var(--green);color:var(--green);background:rgba(34,197,94,.1);}
@@ -359,6 +362,32 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     <button class="btn btn-ghost" style="width:100%;border-style:dashed;font-size:13px;" onclick="showSlipScanner()">
       📸 伝票・納品書の写真から自動入力
     </button>
+    <button class="btn btn-ghost" style="width:100%;border-style:dashed;font-size:13px;margin-top:8px;border-color:var(--accent);color:var(--accent2);" onclick="togglePastePanel(true)">
+      📋 まとめて登録（Claudeの読み取り結果を貼り付け）
+    </button>
+  </div>
+
+  <!-- まとめて登録パネル -->
+  <div id="pastePanel" style="display:none;">
+    <div class="form-card" style="margin-top:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <h2 style="margin:0;">📋 まとめて登録</h2>
+        <button class="btn btn-ghost" style="padding:6px 10px;font-size:12px;" onclick="togglePastePanel(false)">✕ 閉じる</button>
+      </div>
+      <p style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
+        伝票の写真をClaudeに送り、返ってきた登録用の文字をここに貼り付けてください。<br>
+        登録前に、品目と数量を一覧で確認・修正できます。
+      </p>
+      <textarea id="pasteText" style="width:100%;min-height:150px;font-family:var(--mono);font-size:13px;" placeholder="#在庫登録 出庫 2026-12-20 現場:〇〇ビル&#10;エルボ 90° φ200 FG, 3&#10;スパイラルダクト φ150, 4m, 2&#10;アルミフレキ φ100, 半端, 1"></textarea>
+      <button class="submit-btn" style="margin-top:8px;" onclick="parsePasteText()">🔍 読み込んで確認</button>
+      <div id="pastePreview" style="margin-top:12px;"></div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+        <p style="font-size:11px;color:var(--text2);line-height:1.6;margin-bottom:6px;">
+          品目名の一覧をClaudeに渡しておくと、読み取りの精度が上がります（品目を増やしたときにもう一度送ってください）。
+        </p>
+        <button class="btn btn-ghost" style="width:100%;font-size:12px;" onclick="copyItemListForClaude()">📄 品目名の一覧をコピー（Claudeに渡す用）</button>
+      </div>
+    </div>
   </div>
 
   <!-- 伝票スキャンパネル -->
@@ -2301,6 +2330,244 @@ function setMoveType(t) {
   document.getElementById('btn-out').className='type-btn'+(t==='out'?' active-out':'');
   const v = document.getElementById('moveItem')?.value;
   renderMoveStockInfo(v && v !== '__new__' ? parseFloat(v) : null);
+}
+
+// ══════════════════════════════════════════════
+//  まとめて登録（Claudeの読み取り結果を貼り付け）
+// ══════════════════════════════════════════════
+function togglePastePanel(show) {
+  document.getElementById('pastePanel').style.display = show ? '' : 'none';
+  if (show) document.getElementById('pasteText').focus();
+}
+
+// 表記ゆれをそろえる（全角→半角、φの別表記、空白・記号）
+function normName(n) {
+  return (n||'').normalize('NFKC').replace(/[Φø⌀∅Ø]/g,'φ').replace(/[°度]/g,'').replace(/[×xX＊*]/g,'×')
+    .replace(/[\s　・]/g,'').toLowerCase();
+}
+function bigrams(t) { const a=[]; for (let i=0;i<t.length-1;i++) a.push(t.slice(i,i+2)); return a; }
+function nameSim(a, b) {
+  const A = bigrams(a), B = bigrams(b); if (!A.length || !B.length) return 0;
+  const setB = new Map(); B.forEach(x=>setB.set(x,(setB.get(x)||0)+1));
+  let hit = 0; A.forEach(x=>{ const c=setB.get(x); if (c) { hit++; setB.set(x,c-1); } });
+  return 2*hit/(A.length+B.length);
+}
+// 品名から一番近い品目を探す
+function findItemByName(name) {
+  const all = getAllItems();
+  const nn = normName(name);
+  const exact = all.find(it => normName(it.name) === nn);
+  if (exact) return { it: exact, score: 1 };
+  const sz = extractSizes(name.normalize('NFKC').replace(/[Φø⌀∅Ø]/g,'φ')).join('-');
+  const cr = connRank(name), mat = materialOf({ name: name.normalize('NFKC') });
+  let best = null, bestScore = 0;
+  all.forEach(it => {
+    let sc = nameSim(nn, normName(it.name));
+    if (sz && extractSizes(it.name).join('-') === sz) sc += 0.5; else if (sz) sc -= 0.5;
+    if (connRank(it.name) !== cr) sc -= 0.3;
+    if (materialOf(it) !== mat) sc -= 0.3;
+    if (sc > bestScore) { bestScore = sc; best = it; }
+  });
+  return bestScore >= 0.6 ? { it: best, score: Math.min(0.99, bestScore/1.5) } : { it: null, score: 0 };
+}
+
+let pasteRows = [], pasteHeader = {};
+function parsePasteText() {
+  const text = document.getElementById('pasteText').value;
+  const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  pasteHeader = { type: moveType || 'out', date: ymd(new Date()), note: '' };
+  pasteRows = [];
+  lines.forEach(line => {
+    if (/^#/.test(line)) {
+      const h = line.normalize('NFKC');
+      if (/入庫/.test(h)) pasteHeader.type = 'in';
+      if (/出庫/.test(h)) pasteHeader.type = 'out';
+      const d1 = h.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/), d2 = h.match(/(?:^|\s)(\d{1,2})\/(\d{1,2})(?:\s|$)/);
+      if (d1) pasteHeader.date = `${d1[1]}-${d1[2].padStart(2,'0')}-${d1[3].padStart(2,'0')}`;
+      else if (d2) pasteHeader.date = `${new Date().getFullYear()}-${d2[1].padStart(2,'0')}-${d2[2].padStart(2,'0')}`;
+      const nt = h.match(/(?:現場|備考|メモ)[:：]\s*(.+)$/);
+      if (nt) pasteHeader.note = nt[1].trim();
+      return;
+    }
+    const parts = line.split(/[,，、\t]/).map(x=>x.trim()).filter(Boolean);
+    if (!parts.length) return;
+    const name = parts[0];
+    let qty = null, len = '';
+    parts.slice(1).forEach(p => {
+      const q = p.normalize('NFKC');
+      if (/^半端/.test(q)) len = 'half';
+      else if (/^(定尺|1本)$/.test(q)) len = 'full';
+      else if (/^\d+(\.\d+)?\s*m$/i.test(q)) len = String(parseFloat(q));
+      else if (/^\d+(\.\d+)?\s*(本|個|枚|巻|箱|セット|set)?$/i.test(q)) qty = parseFloat(q);
+    });
+    const f = findItemByName(name);
+    pasteRows.push({ src: line, name, qty: qty || 1, len, itemId: f.it ? f.it.id : '', score: f.score, use: !!f.it });
+  });
+  renderPastePreview();
+}
+
+function lenControlHTML(i, it, len) {
+  if (!it) return '';
+  if (it.group === 'spiral') {
+    const v = len === 'half' || len === '1' ? 'half' : len === '4' ? '4m' : '2m';
+    return `<select onchange="pasteRows[${i}].len=this.value" style="width:auto;">
+      ${[['2m','2m'],['4m','4m'],['half','半端1m']].map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  }
+  if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+    return `<input type="number" step="0.1" min="0.1" value="${parseFloat(len)||''}" placeholder="長さm" style="width:70px;" oninput="pasteRows[${i}].len=this.value">`;
+  }
+  if (hasAlumiHalf(it)) {
+    const v = len === 'half' ? 'half' : 'full';
+    return `<select onchange="pasteRows[${i}].len=this.value" style="width:auto;">
+      <option value="full" ${v==='full'?'selected':''}>定尺</option><option value="half" ${v==='half'?'selected':''}>半端</option></select>`;
+  }
+  return '';
+}
+
+function itemSelectHTML(i, selId) {
+  const groups = getGroups();
+  const all = getAllItems();
+  return `<select onchange="pasteRows[${i}].itemId=this.value?parseFloat(this.value):'';pasteRows[${i}].use=!!this.value;renderPastePreview()" style="width:100%;font-size:13px;">
+    <option value="">── 品目を選ぶ（未登録ならスキップ） ──</option>
+    ${groups.map(g => { const its = all.filter(x=>x.group===g.id); if (!its.length) return '';
+      return `<optgroup label="${g.icon} ${g.label}">${its.map(x=>`<option value="${x.id}" ${x.id==selId?'selected':''}>${x.name}</option>`).join('')}</optgroup>`; }).join('')}
+  </select>`;
+}
+
+function renderPastePreview() {
+  const el = document.getElementById('pastePreview');
+  if (!pasteRows.length) { el.innerHTML = '<div style="color:var(--text2);font-size:12px;">登録する行が見つかりません</div>'; return; }
+  const all = getAllItems();
+  const h = pasteHeader;
+  el.innerHTML = `
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+      <div class="type-btn ${h.type==='in'?'active-in':''}" style="flex:1;" onclick="pasteHeader.type='in';renderPastePreview()">⬆ 入庫</div>
+      <div class="type-btn ${h.type==='out'?'active-out':''}" style="flex:1;" onclick="pasteHeader.type='out';renderPastePreview()">⬇ 出庫</div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <input type="date" value="${h.date}" onchange="pasteHeader.date=this.value" style="flex:1;min-width:0;">
+      <input type="text" value="${(h.note||'').replace(/"/g,'&quot;')}" placeholder="現場名・備考" oninput="pasteHeader.note=this.value" style="flex:1.4;min-width:0;">
+    </div>
+    ${pasteRows.map((r,i) => {
+      const it = all.find(x=>x.id==r.itemId);
+      const warn = !it ? '<span style="color:var(--red);">⚠ 品目が見つかりません</span>'
+        : r.score < 1 ? '<span style="color:#eab308;">要確認（近い品目を選んでいます）</span>' : '<span style="color:var(--green);">✓ 一致</span>';
+      return `<div style="background:var(--surface2);border:1px solid ${!it?'var(--red)':r.score<1?'#eab308':'var(--border)'};border-radius:10px;padding:10px;margin-bottom:8px;${r.use?'':'opacity:.55;'}">
+        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--text2);margin-bottom:6px;">
+          <span>読み取り：${r.src.replace(/</g,'&lt;')}</span>
+          <label style="white-space:nowrap;"><input type="checkbox" ${r.use?'checked':''} ${it?'':'disabled'} onchange="pasteRows[${i}].use=this.checked;renderPastePreview()"> 登録</label>
+        </div>
+        ${itemSelectHTML(i, r.itemId)}
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
+          ${lenControlHTML(i, it, r.len)}
+          <input type="number" min="1" value="${r.qty}" style="width:70px;" oninput="pasteRows[${i}].qty=parseFloat(this.value)||0">
+          <span style="font-size:12px;color:var(--text2);">${it ? (it.group==='spiral'||isFlexiLen(it.id)||hasAlumiHalf(it) ? '本' : (it.unit||'')) : ''}</span>
+          <span style="font-size:11px;margin-left:auto;">${warn}</span>
+        </div>
+      </div>`; }).join('')}
+    <button class="submit-btn" style="background:${h.type==='in'?'var(--green)':'var(--red)'};" onclick="registerPasteRows()">
+      ${pasteRows.filter(r=>r.use&&r.itemId).length}件を${h.type==='in'?'入庫':'出庫'}登録
+    </button>`;
+}
+
+// 1件の入出庫を反映（エラーなら文字列を返す）
+function applyOneMove(it, type, qty, len, date, note) {
+  if (!qty || qty <= 0) return '数量が0です';
+  const ci = customItems.find(x=>x.id==it.id);
+  const sign = type==='in' ? 1 : -1;
+  if (it.group === 'spiral') {
+    len = (len==='4m'||len==='4') ? '4m' : (len==='half'||len==='1') ? 'half' : '2m';
+    const key = len==='4m' ? 'qty4m' : len==='half' ? 'qtyHalfM' : 'qty2m';
+    const lenM = len==='4m' ? 4 : len==='half' ? 1 : 2;
+    const ss = spiralStock[it.id] || (spiralStock[it.id] = { qty2m:0, qty4m:0, qtyHalfM:0 });
+    if (type==='out' && (ss[key]||0) < qty) return `在庫不足（${len==='half'?'半端1m':lenM+'m'}：${ss[key]||0}本）`;
+    ss[key] = Math.max(0, (ss[key]||0) + sign*qty);
+    history.unshift({ id:Date.now()+Math.random(), itemId:it.id, itemName:it.name, group:'spiral', type, qty, qtyUnit:'本', lenType:len||'2m', lenM, date,
+      note: `${len==='half'?'半端1m':lenM+'m'} × ${qty}本 = ${(lenM*qty).toFixed(1)}m` + (note?`　${note}`:'') });
+    return null;
+  }
+  if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+    const lenM = parseFloat(len); if (!lenM || lenM <= 0) return '長さが未入力です';
+    const fs = flexiStock[it.id] || (flexiStock[it.id] = { byLen:{} });
+    const k = String(lenM), cur = fs.byLen[k] || 0;
+    if (type==='out' && cur < qty) return `在庫不足（${lenM}m：${cur}本）`;
+    fs.byLen[k] = Math.max(0, cur + sign*qty); if (!fs.byLen[k]) delete fs.byLen[k];
+    history.unshift({ id:Date.now()+Math.random(), itemId:it.id, itemName:it.name, group:it.group, type, qty, qtyUnit:'本', lenM, date,
+      note: `${lenM}m × ${qty}本 = ${(lenM*qty).toFixed(1)}m` + (note?`　${note}`:'') });
+    return null;
+  }
+  if (!ci) return '品目が見つかりません';
+  if (hasAlumiHalf(it)) {
+    const half = len === 'half', cur = half ? (ci.halfQty||0) : (ci.qty||0);
+    if (type==='out' && cur < qty) return `在庫不足（${half?'半端':'定尺'}：${cur}本）`;
+    if (half) ci.halfQty = cur + sign*qty; else ci.qty = cur + sign*qty;
+    history.unshift({ id:Date.now()+Math.random(), itemId:it.id, itemName:it.name, group:it.group, type, qty, qtyUnit:'本', alumiHalf:half, date,
+      note: (half?'半端':'') + (half&&note?'　':'') + (note||'') });
+    return null;
+  }
+  if (type==='out' && (ci.qty||0) < qty) return `在庫不足（${ci.qty||0}${ci.unit||''}）`;
+  ci.qty = (ci.qty||0) + sign*qty;
+  history.unshift({ id:Date.now()+Math.random(), itemId:it.id, itemName:it.name, group:it.group, type, qty, date, note: note||'' });
+  return null;
+}
+
+function registerPasteRows() {
+  const rows = pasteRows.filter(r=>r.use && r.itemId);
+  if (!rows.length) { alert('登録する行がありません'); return; }
+  const h = pasteHeader, all = getAllItems();
+  // 先に在庫不足をまとめて確認
+  const _snap = takeSnap();
+  const errs = [];
+  rows.forEach(r => {
+    const it = all.find(x=>x.id==r.itemId); if (!it) return;
+    const e = applyOneMove(it, h.type, r.qty, r.len, h.date, h.note);
+    if (e) errs.push(`・${it.name}：${e}`);
+  });
+  if (errs.length) {
+    // 1件でも失敗したら全部取り消す
+    doRestoreSnap(_snap);
+    alert(`登録できませんでした（何も変更していません）\n\n${errs.join('\n')}`);
+    return;
+  }
+  save();
+  pushUndo(_snap, `まとめて${h.type==='in'?'入庫':'出庫'}：${rows.length}件`);
+  pasteRows = []; document.getElementById('pastePreview').innerHTML = ''; document.getElementById('pasteText').value = '';
+  togglePastePanel(false);
+  populateMoveItems(); renderList();
+}
+
+// 取り消し用スナップショットからそのまま戻す（保存はしない）
+function doRestoreSnap(snap) {
+  customItems.forEach(it => {
+    if (Object.prototype.hasOwnProperty.call(snap.qty, it.id)) it.qty = snap.qty[it.id];
+    if (Object.prototype.hasOwnProperty.call(snap.half, it.id)) { if (snap.half[it.id] === undefined) delete it.halfQty; else it.halfQty = snap.half[it.id]; }
+  });
+  spiralStock = JSON.parse(snap.spiral); flexiStock = JSON.parse(snap.flexi); stockOverlay = JSON.parse(snap.overlay);
+  history = history.filter(h => snap.histIds.has(h.id));
+}
+
+// Claudeに渡す品目名の一覧
+function copyItemListForClaude() {
+  const all = getAllItems();
+  const lines = ['#品目一覧（在庫管理アプリ）'];
+  getGroups().forEach(g => {
+    const its = all.filter(x=>x.group===g.id); if (!its.length) return;
+    let kind = '';
+    if (g.id === 'spiral') kind = '（長さ：2m／4m／半端）';
+    else if (its.some(x=>isFlexiGroup(x.group)&&isFlexiLenMode(x))) kind = '（長さm指定）';
+    else if (its.some(x=>hasAlumiHalf(x))) kind = '（定尺／半端）';
+    lines.push(`■${g.label}${kind}`);
+    its.forEach(x => lines.push(x.name));
+  });
+  const text = lines.join('\n');
+  const done = () => showUndoToast(`✅ ${all.length}品目の名前をコピーしました。Claudeに貼り付けてください`, false);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+  else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch(e) { alert(text); }
+  ta.remove();
 }
 
 function populateMoveCat() {
