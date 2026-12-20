@@ -19,6 +19,12 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:1
 /* ── Header ── */
 header{background:var(--surface);border-bottom:2px solid var(--accent);padding:14px 18px;position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:10px;}
 .logo{width:34px;height:34px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;}
+.move-stock-info{background:var(--surface2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;padding:10px 12px;margin:-4px 0 13px;}
+.move-stock-info .msi-title{font-size:11px;color:var(--text2);margin-bottom:6px;}
+.move-stock-info .msi-row{display:flex;flex-wrap:wrap;gap:6px;}
+.move-stock-info .msi-chip{background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:5px 9px;font-size:14px;font-family:var(--mono);font-weight:700;}
+.move-stock-info .msi-chip.zero{opacity:.4;}
+.move-stock-info .msi-total{margin-top:7px;font-size:12px;color:var(--text2);}
 .undo-btn{margin-left:auto;background:var(--surface2);color:var(--accent2);border:1px solid var(--accent);border-radius:8px;padding:7px 11px;font-size:13px;font-weight:700;font-family:var(--sans);cursor:pointer;display:none;white-space:nowrap;}
 .undo-btn.show{display:block;} .undo-btn:active{transform:scale(.96);}
 .undo-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#262a3a;border:1px solid var(--accent);color:var(--text);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;z-index:3000;box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;width:min(380px,calc(100vw - 24px));justify-content:space-between;}
@@ -405,6 +411,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     </div>
     <div class="field"><label>カテゴリ</label><select id="moveCat" onchange="populateMoveItems()"></select></div>
     <div class="field"><label>品目</label><select id="moveItem" onchange="onMoveItemChange()"></select></div>
+    <div id="moveStockInfo" class="move-stock-info" style="display:none;"></div>
 
     <!-- 新規入力フォーム（「＋ 新規入力」選択時に表示） -->
     <div id="newItemInlineBlock" style="display:none;background:var(--surface2);border:1px solid var(--accent);border-radius:10px;padding:13px;margin-bottom:13px;">
@@ -2009,9 +2016,13 @@ function shortMoveLabel(it) {
 function populateMoveItems() {
   const gid=document.getElementById('moveCat').value;
   const items = getAllItems().filter(it=>it.group===gid);
+  const _prevMoveItem = document.getElementById('moveItem').value;
   document.getElementById('moveItem').innerHTML=
     items.map(it=>`<option value="${it.id}">${shortMoveLabel(it)}</option>`).join('')
     + `<option value="__new__">＋ 新規入力（未登録品目）</option>`;
+  // 登録後も同じ品目を選んだままにする
+  const _sel = document.getElementById('moveItem');
+  if (_prevMoveItem && [..._sel.options].some(o=>o.value===_prevMoveItem)) _sel.value = _prevMoveItem;
   onMoveItemChange();
 }
 
@@ -2036,8 +2047,36 @@ function buildFlexiLenOptions(mode) {
   return null;
 }
 
+// 入出庫：選択中の品目の在庫内訳を表示
+function renderMoveStockInfo(itemId) {
+  const box = document.getElementById('moveStockInfo');
+  if (!box) return;
+  const it = itemId == null ? null : getAllItems().find(x=>x.id==itemId);
+  if (!it) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const chip = (label, n, unit) => `<span class="msi-chip${n>0?'':' zero'}">${label} ${n}${unit}</span>`;
+  let chips = '', total = '';
+  if (it.group === 'spiral') {
+    const ss = spiralStock[it.id] || {};
+    chips = chip('2m ×', ss.qty2m||0, '本') + chip('4m ×', ss.qty4m||0, '本') + chip('半端1m ×', ss.qtyHalfM||0, '本');
+    total = `合計 ${getSpiralTotalM(it.id).toFixed(1)}m`;
+  } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+    const byLen = (flexiStock[it.id]||{byLen:{}}).byLen || {};
+    const ent = Object.entries(byLen).filter(([,c])=>c>0).sort(([a],[b])=>parseFloat(a)-parseFloat(b));
+    chips = ent.length ? ent.map(([l,c])=>chip(`${l}m ×`, c, '本')).join('') : '<span class="msi-chip zero">在庫なし</span>';
+    total = `合計 ${getFlexiTotalM(it.id).toFixed(1)}m（${getFlexiTotalQty(it.id)}本）`;
+  } else if (hasAlumiHalf(it)) {
+    chips = chip('1本（定尺）', it.fullQty||0, '本') + chip('半端', it.halfQty||0, '本');
+    total = `合計 ${it.qty}本`;
+  } else {
+    chips = chip('在庫', it.qty||0, it.unit||'');
+  }
+  box.innerHTML = `<div class="msi-title">現在の在庫</div><div class="msi-row">${chips}</div>${total?`<div class="msi-total">${total}</div>`:''}`;
+  box.style.display = '';
+}
+
 function onMoveItemChange() {
   const val = document.getElementById('moveItem').value;
+  renderMoveStockInfo(val && val !== '__new__' ? parseFloat(val) : null);
   const isNew = val === '__new__';
   document.getElementById('newItemInlineBlock').style.display = isNew ? '' : 'none';
 
