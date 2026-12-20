@@ -703,6 +703,22 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     <div id="catList"></div>
     <button class="submit-btn" style="margin-top:14px;" onclick="showAddCatModal()">＋ カテゴリを追加</button>
   </div>
+
+  <div class="form-card">
+    <h2>🔀 カテゴリをまとめる</h2>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">
+      あるカテゴリの品目を、在庫数・履歴ごと別のカテゴリへ移します。<br>
+      （スパイラル・フレキ類は対象外）
+    </p>
+    <div class="field"><label>移す元</label><select id="mergeFrom" onchange="onMergeFromChange()"></select></div>
+    <div class="field"><label>移す先</label><select id="mergeTo" onchange="previewMerge()"></select></div>
+    <label class="toggle-wrap" id="mergeRenameWrap" style="margin-bottom:10px;">
+      <label class="toggle"><input type="checkbox" id="mergeRename" checked onchange="previewMerge()"><span class="toggle-slider"></span></label>
+      <span>品名・品番をエルボの形に直す（例：エルボ 90° 1.5R φ200 FG）</span>
+    </label>
+    <div id="mergePreview" style="font-size:12px;line-height:1.7;margin-bottom:10px;"></div>
+    <button class="submit-btn" style="background:#0ea5e9;" onclick="doMerge()">この内容でまとめる</button>
+  </div>
 </div>
 
 <!-- カテゴリ追加モーダル -->
@@ -859,6 +875,18 @@ canvas.inv-chart{width:100%;border-radius:6px;}
         <label>サイズ入力（φ）</label>
         <input type="number" id="sizeCustom" min="1" placeholder="例: 550" oninput="onSizeCustomInput()">
       </div>
+    </div>
+
+    <!-- エルボのR（エルボのみ表示） -->
+    <div class="field" id="elbowRBlock" style="display:none;">
+      <label>R</label>
+      <select id="elbowR" onchange="onElbowRChange()">
+        <option value="">なし</option>
+        <option value="1.5R">1.5R</option>
+        <option value="2.0R">2.0R</option>
+        <option value="custom">その他（手入力）</option>
+      </select>
+      <input type="number" id="elbowRCustom" min="0.1" step="0.1" placeholder="例: 1.2" style="margin-top:6px;display:none;" oninput="onSpCheckChange()">
     </div>
 
     <!-- 長さ入力（1.6tグループのみ表示） -->
@@ -1335,7 +1363,7 @@ function switchTab(tab) {
   if (tab==='site')     initSiteTab();
   if (tab==='history')  { populateHistCatFilter(); renderHistory(); }
   if (tab==='summary')  renderSummary();
-  if (tab==='settings') { renderCatList(); initPrintSettings(); initQrSettings(); }
+  if (tab==='settings') { renderCatList(); initPrintSettings(); initQrSettings(); initMerge(); }
 }
 
 // ══════════════════════════════════════════════
@@ -1538,6 +1566,9 @@ function onGroupChange() {
 
   document.getElementById('bandTypeBlock').style.display   = isBand   ? '' : 'none';
   document.getElementById('kinamiTypeBlock').style.display = gid === 'kinami' ? '' : 'none';
+  document.getElementById('elbowRBlock').style.display = ELBOW_GROUPS.includes(gid) ? '' : 'none';
+  document.getElementById('elbowR').value = ''; document.getElementById('elbowRCustom').value = '';
+  document.getElementById('elbowRCustom').style.display = 'none';
   document.getElementById('branchTypeBlock').style.display = isBranch ? '' : 'none';
   document.getElementById('rpipeBlock').style.display      = isRpipe  ? '' : 'none';
   document.getElementById('flexiBlock').style.display      = isFlexi  ? '' : 'none';
@@ -1738,6 +1769,19 @@ function onSizeCustomInput() {
 }
 
 function isSPChecked() { return newConn === 'SP'; }
+const ELBOW_GROUPS = ['elbow90','elbow45'];
+function getElbowR() {
+  const v = document.getElementById('elbowR')?.value || '';
+  if (v !== 'custom') return v;
+  const n = parseFloat(document.getElementById('elbowRCustom').value);
+  return n > 0 ? `${n.toFixed(1)}R` : '';
+}
+function onElbowRChange() {
+  const custom = document.getElementById('elbowR').value === 'custom';
+  document.getElementById('elbowRCustom').style.display = custom ? '' : 'none';
+  if (!custom) document.getElementById('elbowRCustom').value = '';
+  onSpCheckChange();
+}
 // 接続口（なし / SP / FG）
 let newConn = '';
 function setConn(v) { newConn = v; updateConnButtons(); onSpCheckChange(); }
@@ -1806,8 +1850,9 @@ function applyNameCode(gid, size) {
   const kType = gid === 'kinami' ? (document.getElementById('kinamiType')?.value || '金網') : null;
   const prefix = kType || GROUP_PREFIX[gid] || groupById(gid).label;
   const codeBase = kType ? (kType === '40メッシュ' ? 'M40' : 'KA') : (CODE_BASE[gid]||'IT');
-  document.getElementById('newName').value = `${prefix} φ${size}${lenStr}${spStr}`;
-  document.getElementById('newCode').value = `${codeBase}-${size}${len ? '-'+len+'L' : ''}${conn ? '-'+conn : ''}`;
+  const rStr = ELBOW_GROUPS.includes(gid) ? getElbowR() : '';
+  document.getElementById('newName').value = `${prefix} ${rStr ? rStr+' ' : ''}φ${size}${lenStr}${spStr}`;
+  document.getElementById('newCode').value = `${codeBase}-${rStr ? rStr+'-' : ''}${size}${len ? '-'+len+'L' : ''}${conn ? '-'+conn : ''}`;
 }
 
 function showAddItemModal() {
@@ -1956,6 +2001,7 @@ function showDetail(id, isFixed) {
     <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
       <button class="btn btn-ghost" style="width:100%;margin-bottom:6px;" onclick="showEditFields(${id})">✏️ 品目情報を編集</button>
       <div id="editFieldsArea-${id}" style="display:none;">
+        <div class="edit-row"><span class="d-label">カテゴリ</span>${catSelectHTML(it, id)}</div>
         <div class="edit-row"><span class="d-label">品名</span><input class="edit-field-inline" id="editName-${id}" value="${it.name.replace(/"/g,'&quot;')}"></div>
         <div class="edit-row"><span class="d-label">品番</span><input class="edit-field-inline" id="editCode-${id}" value="${(it.code||'').replace(/"/g,'&quot;')}"></div>
         <div class="edit-row"><span class="d-label">最小在庫</span><input class="edit-field-inline" type="number" id="editMin-${id}" value="${it.minQty}" min="0" style="width:80px;"></div>
@@ -1968,6 +2014,106 @@ function showDetail(id, isFixed) {
     ${delBtn}
   `;
   document.getElementById('detailModal').classList.add('show');
+}
+
+// カテゴリ変更（スパイラル・長さ管理のフレキは在庫の持ち方が違うため変更不可）
+function isMovableGroup(gid) { return gid !== 'spiral' && !isFlexiGroup(gid); }
+function catSelectHTML(it, id) {
+  if (!isMovableGroup(it.group) || (isFlexiGroup(it.group))) {
+    return `<span class="d-value" style="font-size:12px;">${groupById(it.group).label}（変更不可）</span>`;
+  }
+  const opts = getGroups().filter(g => isMovableGroup(g.id))
+    .map(g => `<option value="${g.id}" ${g.id===it.group?'selected':''}>${g.icon} ${g.label}</option>`).join('');
+  return `<select class="edit-field-inline" id="editGroup-${id}">${opts}</select>`;
+}
+
+// 既存の品名からエルボの標準形を作る
+function normalizeElbowName(it, toGid, fromLabel) {
+  const name = it.name || '';
+  const m = name.match(/φ\s*(\d+)/); if (!m) return null;
+  const size = m[1];
+  const ang = toGid === 'elbow45' ? 45 : 90;
+  let r = '';
+  const r1 = name.match(/(?:^|[\s　°])(\d(?:\.\d)?)\s*R(?![A-Za-z])/), r2 = name.match(/(?:^|[\s　])R\s*(\d(?:\.\d)?)(?![\d.])/);
+  const rv = r1 ? r1[1] : r2 ? r2[1] : null;
+  if (rv) r = `${parseFloat(rv).toFixed(1)}R`;
+  const isFG = /FG|フランジ/.test(name) || /フランジ|FG/.test(fromLabel||'');
+  const conn = isFG ? 'FG' : /SP/.test(name) ? 'SP' : '';
+  const mat = (name.match(/^(塩ビ|SUS|ガルバ)/)||[])[1];
+  const newName = `${mat?mat+' ':''}エルボ ${ang}° ${r?r+' ':''}φ${size}${conn?' '+conn:''}`;
+  const newCode = `EL${ang}-${r?r+'-':''}${size}${conn?'-'+conn:''}${mat==='塩ビ'?'-PVC':mat==='SUS'?'-SUS':''}`;
+  return { name:newName, code:newCode };
+}
+
+function initMerge() {
+  const groups = getGroups().filter(g => isMovableGroup(g.id));
+  const opts = groups.map(g => `<option value="${g.id}">${g.icon} ${g.label}</option>`).join('');
+  const f = document.getElementById('mergeFrom'), t = document.getElementById('mergeTo');
+  if (!f) return;
+  const fv = f.value, tv = t.value;
+  f.innerHTML = opts; t.innerHTML = opts;
+  // 初期値：フランジエルボ系 → エルボ
+  const flange = groups.find(g => /フランジ/.test(g.label));
+  f.value = groups.some(g=>g.id===fv) ? fv : (flange ? flange.id : groups[0]?.id);
+  const guessTo = guessMergeTo(f.value);
+  t.value = guessTo && guessTo !== f.value ? guessTo : (groups.some(g=>g.id===tv) && tv !== f.value ? tv : groups[0]?.id);
+  previewMerge();
+}
+
+function guessMergeTo(from) {
+  const lbl = groupById(from).label;
+  const groups = getGroups();
+  const g = /45/.test(lbl) ? 'elbow45' : /90|エルボ/.test(lbl) ? 'elbow90' : null;
+  return g && groups.some(x=>x.id===g) ? g : null;
+}
+function onMergeFromChange() {
+  const from = document.getElementById('mergeFrom').value;
+  const g = guessMergeTo(from);
+  if (g && g !== from) document.getElementById('mergeTo').value = g;
+  previewMerge();
+}
+
+function mergePlan() {
+  const from = document.getElementById('mergeFrom').value, to = document.getElementById('mergeTo').value;
+  const rename = ELBOW_GROUPS.includes(to) && document.getElementById('mergeRename').checked;
+  const fromLabel = groupById(from).label;
+  const items = customItems.filter(it => it.group === from);
+  return { from, to, rename, items: items.map(it => {
+    const n = rename ? normalizeElbowName(it, to, fromLabel) : null;
+    return { it, newName: n ? n.name : it.name, newCode: n ? n.code : it.code };
+  })};
+}
+
+function previewMerge() {
+  const el = document.getElementById('mergePreview'); if (!el) return;
+  const to = document.getElementById('mergeTo').value;
+  document.getElementById('mergeRenameWrap').style.display = ELBOW_GROUPS.includes(to) ? '' : 'none';
+  const plan = mergePlan();
+  if (plan.from === plan.to) { el.innerHTML = '<span style="color:var(--red);">移す元と移す先が同じです</span>'; return; }
+  if (!plan.items.length) { el.innerHTML = '<span style="color:var(--text2);">移す元に品目がありません</span>'; return; }
+  const dupNames = new Set(customItems.filter(x=>x.group===plan.to).map(x=>x.name));
+  el.innerHTML = `<div style="color:var(--text2);margin-bottom:4px;">${plan.items.length}品目を移します：</div>` +
+    plan.items.map(p => `<div>・${p.it.name}${p.newName!==p.it.name?` → <b>${p.newName}</b>`:''}（在庫${p.it.qty}）${dupNames.has(p.newName)?' <span style="color:var(--yellow,#eab308);">⚠ 同じ名前が移す先にあります</span>':''}</div>`).join('');
+}
+
+function doMerge() {
+  const plan = mergePlan();
+  if (plan.from === plan.to || !plan.items.length) { previewMerge(); return; }
+  const fromLabel = groupById(plan.from).label, toLabel = groupById(plan.to).label;
+  if (!confirm(`「${fromLabel}」の${plan.items.length}品目を「${toLabel}」へ移します。\n在庫数と履歴はそのまま引き継ぎます。\nよろしいですか？`)) return;
+  plan.items.forEach(p => {
+    p.it.group = plan.to; p.it.name = p.newName; p.it.code = p.newCode;
+    history.forEach(h => { if (h.itemId === p.it.id) { h.group = plan.to; h.itemName = p.newName; } });
+  });
+  save();
+  const isCustom = customGroups.some(g => g.id === plan.from);
+  if (isCustom && confirm(`移しました。\n空になった「${fromLabel}」カテゴリを削除しますか？`)) {
+    customGroups = customGroups.filter(g => g.id !== plan.from);
+    groupOrder = groupOrder.filter(g => g !== plan.from);
+    save();
+  }
+  renderCatList(); renderList(); initMerge();
+  showUndoToast(`✅ ${plan.items.length}品目を「${toLabel}」へ移しました`, false);
 }
 
 function showEditFields(id) {
@@ -1986,6 +2132,11 @@ function saveEditFields(id) {
   ci.name   = name;
   ci.code   = code;
   ci.minQty = min;
+  const gEl = document.getElementById('editGroup-'+id);
+  if (gEl && gEl.value && gEl.value !== ci.group) {
+    ci.group = gEl.value;
+    history.forEach(h => { if (h.itemId === id) h.group = ci.group; });
+  }
   if (matEl) ci.material = matEl.value;
   save();
   document.getElementById('detailModal').classList.remove('show');
