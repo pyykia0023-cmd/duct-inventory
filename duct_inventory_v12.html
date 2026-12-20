@@ -754,6 +754,15 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     <div id="mergePreview" style="font-size:12px;line-height:1.7;margin-bottom:10px;"></div>
     <button class="submit-btn" style="background:#0ea5e9;" onclick="doMerge()">この内容でまとめる</button>
   </div>
+
+  <div class="form-card">
+    <h2>🧹 品目名をそろえる</h2>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">
+      材質を品名の頭に付け、「150φ」→「φ150」、余分な空白を直します。<br>
+      変更する前に一覧で確認できます。同じ名前の品目は「⚠同名あり」と表示されます。
+    </p>
+    <button class="submit-btn" style="background:#0ea5e9;" onclick="showTidyModal()">品目名をチェックする</button>
+  </div>
 </div>
 
 <!-- カテゴリ追加モーダル -->
@@ -966,6 +975,11 @@ canvas.inv-chart{width:100%;border-radius:6px;}
 <!-- 詳細モーダル -->
 <div class="modal-overlay" id="detailModal" onclick="closeModal('detailModal',event)">
   <div class="modal" id="detailContent"></div>
+</div>
+
+<!-- 品目名をそろえるモーダル -->
+<div class="modal-overlay" id="tidyModal" onclick="closeModal('tidyModal',event)">
+  <div class="modal" id="tidyContent"></div>
 </div>
 
 <script>
@@ -1201,6 +1215,38 @@ function materialOf(it) {
   const m = (it.name||'').match(/^\s*(塩ビ|SUS|ガルバ)/);
   if (it.material && it.material !== '亜鉛') return it.material;
   return m ? m[1] : '亜鉛';
+}
+// 品名に材質が書かれていなければ頭に付けた名前（表示・コピー用）
+function nameWithMaterial(it) {
+  const name = it.name || '';
+  const mat = materialOf(it);
+  if (mat === '亜鉛' || name.trim().startsWith(mat)) return name;
+  return `${mat} ${name}`;
+}
+// 品名の表記をそろえる：材質を頭に付ける／150φ→φ150／余分な空白を消す
+function tidyName(it) {
+  let n = (it.name || '').replace(/\u3000/g, ' ');
+  n = n.replace(/[Φø⌀∅Ø]/g, 'φ');
+  n = n.replace(/(\d+)\s*φ\s*(?=\d)/g, 'φ$1 ');        // 327φ250L → φ327 250L
+  n = n.replace(/(\d+)\s*φ/g, 'φ$1');                   // 150φ → φ150
+  n = n.replace(/([^\s×(（])φ/g, '$1 φ');               // 0.8tφ200 → 0.8t φ200
+  n = n.replace(/φ(\d+)(SP|FG)(?![A-Za-z])/g, 'φ$1 $2'); // φ125SP → φ125 SP
+  n = n.replace(/([^\s\d.])(\d\.\d+t)(?=[\sφ])/g, '$1 $2'); // ダクト0.8t → ダクト 0.8t
+  n = n.replace(/\s+/g, ' ').trim();
+  if (it.group === 'r_pipe' && n && !/R管/.test(n)) n = `R管 ${n}`;
+  const mat = it.material;
+  if (mat && mat !== '亜鉛') {
+    n = n.replace(/^(塩ビ|SUS|ガルバ)\s*/, '');
+    n = `${mat} ${n}`;
+  }
+  return n;
+}
+// 同じグループに同じ名前（材質込み）の品目があるか
+function sameNameKey(it) { return it.group + '|' + normName(nameWithMaterial(it)); }
+function duplicateIdSet() {
+  const cnt = new Map();
+  customItems.forEach(it => { const k = sameNameKey(it); cnt.set(k, (cnt.get(k)||0) + 1); });
+  return new Set(customItems.filter(it => cnt.get(sameNameKey(it)) > 1).map(it => it.id));
 }
 // 品名の φ サイズを順に取り出す（主サイズ → 2番目 …）
 function extractSizes(name) {
@@ -1442,7 +1488,9 @@ function renderGroupChips() {
 
 function setGroupFilter(gid) { activeGroupFilter=gid; renderList(); }
 
+let _dupIds = null;
 function renderList() {
+  _dupIds = duplicateIdSet();
   renderGroupChips();
   const q = (document.getElementById('searchInput').value||'').toLowerCase();
   const hideZero = document.getElementById('hideZeroToggle')?.checked || false;
@@ -1542,7 +1590,7 @@ function cardHTML(it, g) {
     <div class="item-icon" style="background:${g.color}22" onclick="showDetail(${it.id},${!!it.fixed})">${g.icon}</div>
     <div class="item-info" onclick="showDetail(${it.id},${!!it.fixed})">
       <div class="item-name">${it.name}${materialBadge(it.material)}</div>
-      <div class="item-meta">${it.code||'-'} ／ 最小:${it.minQty}${it.group==='spiral'||(isFlexiGroup(it.group)&&isFlexiLenMode(it))?'m':it.unit}</div>
+      <div class="item-meta">${_dupIds && _dupIds.has(it.id) ? '<span style="color:#eab308;font-weight:700;">⚠同名あり</span> ／ ' : ''}${it.code||'-'} ／ 最小:${it.minQty}${it.group==='spiral'||(isFlexiGroup(it.group)&&isFlexiLenMode(it))?'m':it.unit}</div>
     </div>
     <div class="item-right" onclick="showDetail(${it.id},${!!it.fixed})">${qtyArea}</div>
   </div>`;
@@ -1719,6 +1767,7 @@ function addItem() {
   if (!showSize && !isBranch && !isRpipe && !isFlexi && !name) { alert('品名を入力してください'); return; }
   const code   = document.getElementById('newCode').value.trim();
   const material = document.getElementById('newMaterial').value || '亜鉛';
+  name = tidyName({ name, group: gid, material });
   const unit   = isFlexi ? FLEXI_TYPES.find(f=>f.id===document.getElementById('flexiType')?.value)?.unit||'本'
                          : document.getElementById('newUnit').value.trim()||'個';
   const qty    = parseInt(document.getElementById('newQty').value)||0;
@@ -2064,6 +2113,7 @@ function showDetail(id, isFixed) {
         </div>
       </div>
     </div>
+    ${itemMergeHTML(it)}
     ${delBtn}
   `;
   document.getElementById('detailModal').classList.add('show');
@@ -2182,7 +2232,13 @@ function saveEditFields(id) {
   const min  = parseInt(document.getElementById('editMin-'+id)?.value)||0;
   const matEl = document.getElementById('detailMaterial');
   if (!name) { alert('品名を入力してください'); return; }
-  ci.name   = name;
+  const newMat = matEl ? matEl.value : (ci.material || '亜鉛');
+  let fixedName = name;
+  // 材質を亜鉛に戻したときは、品名の頭の旧材質も外す
+  if (newMat === '亜鉛' && ci.material && ci.material !== '亜鉛') fixedName = fixedName.replace(new RegExp('^\\s*' + ci.material + '\\s*'), '');
+  fixedName = tidyName({ ...ci, name: fixedName, material: newMat });
+  if (fixedName !== ci.name) history.forEach(h => { if (h.itemId === id) h.itemName = fixedName; });
+  ci.name   = fixedName;
   ci.code   = code;
   ci.minQty = min;
   const gEl = document.getElementById('editGroup-'+id);
@@ -2318,6 +2374,140 @@ function saveAdjust(id, isFixed) {
   document.getElementById('detailModal').classList.remove('show');
   renderList();
 }
+// ══════════════════════════════════════════════
+//  品目名を整える／同じ品目をまとめる
+// ══════════════════════════════════════════════
+let itemAlias = {};
+try { itemAlias = JSON.parse(localStorage.getItem('dv3_item_alias') || '{}'); } catch(e) { itemAlias = {}; }
+function saveItemAlias() { try { localStorage.setItem('dv3_item_alias', JSON.stringify(itemAlias)); } catch(e) {} }
+// まとめて消えた品目の番号を、残した品目の番号に置き換える（棚のQR用）
+function resolveItemId(id) {
+  let cur = id, n = 0;
+  while (itemAlias[cur] !== undefined && !customItems.some(x => x.id == cur) && n++ < 20) cur = itemAlias[cur];
+  return cur;
+}
+
+function tidyPlan() {
+  return customItems.map(it => ({ it, to: tidyName(it) })).filter(p => p.to && p.to !== (p.it.name || ''));
+}
+function escHTML(t) { return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function showTidyModal() {
+  const plan = tidyPlan();
+  const dups = duplicateIdSet();
+  const el = document.getElementById('tidyContent');
+  const rows = plan.map(p => `<div style="padding:5px 0;border-bottom:1px solid var(--border);">
+      <div style="color:var(--text2);text-decoration:line-through;">${escHTML(p.it.name)}</div>
+      <div style="color:var(--text);">→ <b>${escHTML(p.to)}</b>${p.to===p.it.name.replace(/\s+/g,' ').trim()?'<span style="color:var(--text2);font-size:11px;">（余分な空白を削除）</span>':''}</div></div>`).join('');
+  el.innerHTML = `
+    <div class="modal-handle"></div>
+    <h2>🧹 品目名をそろえる</h2>
+    ${plan.length ? `
+      <p style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:8px;">
+        材質（SUS・ガルバ・塩ビ）を品名の頭に付け、「150φ」を「φ150」に、余分な空白を消します。<br>
+        在庫数・履歴・棚のQRはそのままです。変更前の状態は自動保存に残ります。</p>
+      <div style="font-size:13px;line-height:1.5;max-height:45vh;overflow:auto;margin-bottom:12px;">${rows}</div>
+      <button class="submit-btn" style="background:#0ea5e9;" onclick="applyTidy()">${plan.length}件をこの内容でそろえる</button>
+      <button class="btn btn-ghost" style="width:100%;margin-top:8px;" onclick="skipTidy()">今はしない</button>`
+    : `<p style="font-size:13px;color:var(--text2);margin-bottom:12px;">そろえる必要のある品目名はありません ✅</p>
+       <button class="btn btn-ghost" style="width:100%;" onclick="skipTidy()">閉じる</button>`}
+    ${dups.size ? `<p style="font-size:12px;color:#eab308;margin-top:12px;line-height:1.7;">⚠ 同じ名前の品目が${dups.size}件あります。在庫一覧で「⚠同名あり」の付いた品目を開き、「ほかの品目にまとめる」で1つにできます。</p>` : ''}`;
+  document.getElementById('tidyModal').classList.add('show');
+}
+function skipTidy() {
+  try { localStorage.setItem('dv3_name_tidy_asked', '1'); } catch(e) {}
+  document.getElementById('tidyModal').classList.remove('show');
+}
+async function applyTidy() {
+  const plan = tidyPlan();
+  if (!plan.length) { skipTidy(); return; }
+  try { await saveSnapshot('pre', '品目名をそろえる前'); } catch (e) {
+    if (!confirm('今の状態を退避できませんでした。\nこのまま品目名をそろえますか？')) return;
+  }
+  plan.forEach(p => {
+    p.it.name = p.to;
+    history.forEach(h => { if (h.itemId === p.it.id) h.itemName = p.to; });
+  });
+  save();
+  skipTidy();
+  renderList();
+  try { populateMoveItems(); } catch(e) {}
+  showUndoToast(`✅ ${plan.length}件の品目名をそろえました`, false);
+}
+function maybeAskTidy() {
+  if (localStorage.getItem('dv3_name_tidy_asked')) return;
+  if (!tidyPlan().length) { try { localStorage.setItem('dv3_name_tidy_asked', '1'); } catch(e) {} return; }
+  setTimeout(showTidyModal, 600);
+}
+
+// まとめ先の候補：同じカテゴリ・同じ在庫の持ち方の品目（同じ名前を先頭に）
+function mergeTargets(src) {
+  const key = sameNameKey(src);
+  const lenMode = isFlexiGroup(src.group) && isFlexiLenMode(src);
+  return getAllItems().filter(x => x.id !== src.id && x.group === src.group &&
+      (isFlexiGroup(x.group) && isFlexiLenMode(x)) === lenMode)
+    .sort((a, b) => (sameNameKey(b) === key) - (sameNameKey(a) === key));
+}
+function toggleItemMerge(id) {
+  const area = document.getElementById('mergeItemArea-' + id);
+  if (area) area.style.display = area.style.display === 'none' ? '' : 'none';
+}
+function itemMergeHTML(it) {
+  const tg = mergeTargets(it);
+  if (!tg.length) return '';
+  const key = sameNameKey(it);
+  const opts = tg.map(x => `<option value="${x.id}">${sameNameKey(x)===key?'⚠同名 ':''}${escHTML(nameWithMaterial(x))}（在庫${x.qty}${x.group==='spiral'||isFlexiLen(x.id)?'本':(x.unit||'')}）</option>`).join('');
+  const alumi = hasAlumiHalf(it) ? `
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:8px;">
+      <input type="checkbox" id="mergeAsHalf-${it.id}" ${/\d\s*m\b/i.test(it.name.replace(/φ\s*\d+/,''))?'checked':''}> この品目の定尺本数を、まとめ先の「半端」に足す</label>` : '';
+  return `
+    <button class="btn btn-ghost" style="width:100%;margin-bottom:6px;" onclick="toggleItemMerge(${it.id})">🔗 ほかの品目にまとめる</button>
+    <div id="mergeItemArea-${it.id}" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:6px;">
+      <p style="font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:6px;">この品目の在庫と履歴を下の品目へ移し、この品目は消します。</p>
+      <select id="mergeTarget-${it.id}" style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;color:var(--text);font-size:13px;">${opts}</select>
+      ${alumi}
+      <button class="submit-btn" style="background:#0ea5e9;margin-top:10px;" onclick="doMergeItem(${it.id})">まとめる</button>
+    </div>`;
+}
+async function doMergeItem(srcId) {
+  const src = customItems.find(x => x.id === srcId);
+  const tgtId = parseFloat(document.getElementById('mergeTarget-' + srcId)?.value);
+  const tgt = customItems.find(x => x.id === tgtId);
+  if (!src || !tgt) return;
+  const asHalf = !!document.getElementById('mergeAsHalf-' + srcId)?.checked;
+  if (!confirm(`「${nameWithMaterial(src)}」を\n「${nameWithMaterial(tgt)}」にまとめます。\n在庫数を足し、履歴も移します。\n（まとめる前の状態は自動保存に残ります）\nよろしいですか？`)) return;
+  try { await saveSnapshot('pre', '品目をまとめる前'); } catch (e) {
+    if (!confirm('今の状態を退避できませんでした。\nこのまままとめますか？')) return;
+  }
+  if (src.group === 'spiral') {
+    const a = spiralStock[srcId] || {}, b = spiralStock[tgtId] || { qty2m:0, qty4m:0, qtyHalfM:0 };
+    ['qty2m','qty4m','qtyHalfM'].forEach(k => b[k] = (b[k]||0) + (a[k]||0));
+    spiralStock[tgtId] = b; delete spiralStock[srcId];
+  } else if (isFlexiGroup(src.group) && isFlexiLenMode(src)) {
+    const a = (flexiStock[srcId] || {}).byLen || {};
+    const b = flexiStock[tgtId] || { byLen:{} }; b.byLen = b.byLen || {};
+    Object.entries(a).forEach(([len, c]) => { b.byLen[len] = (b.byLen[len]||0) + (c||0); });
+    flexiStock[tgtId] = b; delete flexiStock[srcId];
+  } else if (hasAlumiHalf(src)) {
+    if (asHalf) tgt.halfQty = (tgt.halfQty||0) + (src.qty||0);
+    else tgt.qty = (tgt.qty||0) + (src.qty||0);
+    tgt.halfQty = (tgt.halfQty||0) + (src.halfQty||0);
+  } else {
+    tgt.qty = (tgt.qty||0) + (src.qty||0);
+  }
+  history.forEach(h => { if (h.itemId === srcId) { h.itemId = tgtId; h.itemName = tgt.name; } });
+  Object.keys(itemAlias).forEach(k => { if (itemAlias[k] == srcId) itemAlias[k] = tgtId; });
+  itemAlias[srcId] = tgtId; saveItemAlias();
+  customItems = customItems.filter(x => x.id !== srcId);
+  itemOrder = itemOrder.filter(x => x != srcId);
+  save();
+  undoStack = []; saveUndo(); updateUndoBtn();
+  document.getElementById('detailModal').classList.remove('show');
+  renderList();
+  try { populateMoveItems(); } catch(e) {}
+  showUndoToast(`✅「${nameWithMaterial(tgt)}」にまとめました`, false);
+}
+
 function deleteItem(id) {
   if(!confirm('この品目を削除しますか？')) return;
   customItems=customItems.filter(x=>x.id!==id); save();
@@ -2363,8 +2553,11 @@ function nameSim(a, b) {
 function findItemByName(name) {
   const all = getAllItems();
   const nn = normName(name);
-  const exact = all.find(it => normName(it.name) === nn);
-  if (exact) return { it: exact, score: 1 };
+  // 材質込みの名前で一致するものを優先し、なければ品名だけで一致するもの
+  let exact = all.filter(it => normName(nameWithMaterial(it)) === nn);
+  if (!exact.length) exact = all.filter(it => normName(it.name) === nn);
+  if (exact.length > 1) return { it: exact[0], score: 0.9, dup: exact.length };
+  if (exact.length) return { it: exact[0], score: 1 };
   const sz = extractSizes(name.normalize('NFKC').replace(/[Φø⌀∅Ø]/g,'φ')).join('-');
   const cr = connRank(name), mat = materialOf({ name: name.normalize('NFKC') });
   let best = null, bestScore = 0;
@@ -2408,7 +2601,7 @@ function parsePasteText() {
       else if (/^\d+(\.\d+)?\s*(本|個|枚|巻|箱|セット|set)?$/i.test(q)) qty = parseFloat(q);
     });
     const f = findItemByName(name);
-    pasteRows.push({ src: line, name, qty: qty || 1, len, itemId: f.it ? f.it.id : '', score: f.score, use: !!f.it });
+    pasteRows.push({ src: line, name, qty: qty || 1, len, itemId: f.it ? f.it.id : '', score: f.score, dup: f.dup || 0, use: !!f.it && !f.dup });
   });
   renderPastePreview();
 }
@@ -2434,10 +2627,10 @@ function lenControlHTML(i, it, len) {
 function itemSelectHTML(i, selId) {
   const groups = getGroups();
   const all = getAllItems();
-  return `<select onchange="pasteRows[${i}].itemId=this.value?parseFloat(this.value):'';pasteRows[${i}].use=!!this.value;renderPastePreview()" style="width:100%;font-size:13px;">
+  return `<select onchange="pasteRows[${i}].itemId=this.value?parseFloat(this.value):'';pasteRows[${i}].use=!!this.value;pasteRows[${i}].dup=0;pasteRows[${i}].score=1;renderPastePreview()" style="width:100%;font-size:13px;">
     <option value="">── 品目を選ぶ（未登録ならスキップ） ──</option>
     ${groups.map(g => { const its = all.filter(x=>x.group===g.id); if (!its.length) return '';
-      return `<optgroup label="${g.icon} ${g.label}">${its.map(x=>`<option value="${x.id}" ${x.id==selId?'selected':''}>${x.name}</option>`).join('')}</optgroup>`; }).join('')}
+      return `<optgroup label="${g.icon} ${g.label}">${its.map(x=>`<option value="${x.id}" ${x.id==selId?'selected':''}>${nameWithMaterial(x)}</option>`).join('')}</optgroup>`; }).join('')}
   </select>`;
 }
 
@@ -2458,11 +2651,12 @@ function renderPastePreview() {
     ${pasteRows.map((r,i) => {
       const it = all.find(x=>x.id==r.itemId);
       const warn = !it ? '<span style="color:var(--red);">⚠ 品目が見つかりません</span>'
+        : r.dup ? `<span style="color:#eab308;">⚠ 同じ名前が${r.dup}つあります。品目を選び直してください</span>`
         : r.score < 1 ? '<span style="color:#eab308;">要確認（近い品目を選んでいます）</span>' : '<span style="color:var(--green);">✓ 一致</span>';
       return `<div style="background:var(--surface2);border:1px solid ${!it?'var(--red)':r.score<1?'#eab308':'var(--border)'};border-radius:10px;padding:10px;margin-bottom:8px;${r.use?'':'opacity:.55;'}">
         <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--text2);margin-bottom:6px;">
           <span>読み取り：${r.src.replace(/</g,'&lt;')}</span>
-          <label style="white-space:nowrap;"><input type="checkbox" ${r.use?'checked':''} ${it?'':'disabled'} onchange="pasteRows[${i}].use=this.checked;renderPastePreview()"> 登録</label>
+          <label style="white-space:nowrap;"><input type="checkbox" ${r.use?'checked':''} ${it?'':'disabled'} onchange="pasteRows[${i}].use=this.checked;if(this.checked)pasteRows[${i}].dup=0;renderPastePreview()"> 登録</label>
         </div>
         ${itemSelectHTML(i, r.itemId)}
         <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
@@ -2564,7 +2758,7 @@ function copyItemListForClaude() {
     else if (its.some(x=>isFlexiGroup(x.group)&&isFlexiLenMode(x))) kind = '（長さm指定）';
     else if (its.some(x=>hasAlumiHalf(x))) kind = '（定尺／半端）';
     lines.push(`■${g.label}${kind}`);
-    its.forEach(x => lines.push(x.name));
+    its.forEach(x => lines.push(nameWithMaterial(x)));
   });
   const text = lines.join('\n');
   const done = () => showUndoToast(`✅ ${all.length}品目の名前をコピーしました。Claudeに貼り付けてください`, false);
@@ -2587,7 +2781,7 @@ function populateMoveCat() {
 
 // 品目選択リスト用の短い表示名（カテゴリ名と重なる語を省いて1行に収める）
 function shortMoveLabel(it) {
-  let n = it.name || '';
+  let n = nameWithMaterial(it);
   const pre = GROUP_PREFIX[it.group];
   if (pre) {
     const cut = n.split(pre).join(' ');
@@ -3909,7 +4103,7 @@ function checkUrlHash() {
   // グループQRスキャン → グループ絞り込みで在庫一覧を開く
   if (hash.startsWith('#group=')) {
     const gid = hash.replace('#group=','');
-    history.replaceState(null, '', location.pathname);
+    window.history.replaceState(null, '', location.pathname);
     switchTab('list');
     setTimeout(() => { setGroupFilter(gid); }, 200);
     return;
@@ -3917,11 +4111,11 @@ function checkUrlHash() {
 
   // 品目QRスキャン → 品目詳細を開く
   if (hash.startsWith('#item=')) {
-    const itemId = parseFloat(hash.replace('#item=',''));
+    const itemId = resolveItemId(parseFloat(hash.replace('#item=','')));
     if (!itemId) return;
     const it = getAllItems().find(x=>x.id==itemId);
     if (!it) return;
-    history.replaceState(null, '', location.pathname);
+    window.history.replaceState(null, '', location.pathname);
     switchTab('list');
     setTimeout(() => showDetail(itemId, !!it.fixed), 300);
   }
@@ -4293,12 +4487,12 @@ function snapAll() {
   return snapTx('readonly', (st, set) => { const r = st.getAll(); r.onsuccess = () => set(r.result || []); });
 }
 // kind: 'day'（その日の最後の状態）/ 'pre'（復元する直前の状態）
-async function saveSnapshot(kind) {
+async function saveSnapshot(kind, note) {
   if (!Array.isArray(customItems) || !customItems.length) return; // 空の状態では上書きしない
   const now = new Date();
   const id = kind === 'pre' ? `pre-${now.getTime()}` : `day-${ymd(now)}`;
   const data = backupPayload();
-  await snapTx('readwrite', st => st.put({ id, kind, at: now.toISOString(), data }));
+  await snapTx('readwrite', st => st.put({ id, kind, at: now.toISOString(), data, ...(note ? { note } : {}) }));
   // 古いものを削除
   const all = await snapAll();
   const old = [];
@@ -4324,7 +4518,7 @@ async function renderSnapList() {
   el.innerHTML = all.map(x => {
     const dt = new Date(x.at);
     const when = `${dt.getMonth()+1}/${dt.getDate()} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
-    const label = x.kind === 'pre' ? `${when}（復元する前の状態）` : `${when} 時点`;
+    const label = x.kind === 'pre' ? `${when}（${x.note || '復元する前'}の状態）` : `${when} 時点`;
     const n = (x.data.history || []).length;
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
       <span style="color:var(--text);">${label}<span style="color:var(--text2);font-size:11px;">　履歴${n}件</span></span>
@@ -4689,8 +4883,6 @@ document.addEventListener('DOMContentLoaded', () => {
     addCI('nipple', 'SUS ニップル φ300', 'NP-300-SUS', '個', 1, 3);
     customItems[customItems.length-1].material = 'SUS';
 
-    addCI('nipple', 'SUS ニップル φ150', 'NP-150-SUS', '個', 1, 3);
-    customItems[customItems.length-1].material = 'SUS';
 
     // ── 亜鉛 追加品目 ──
     addCI('elbow45', 'エルボ 45° φ350',    'EL45-350', '個', 1, 3);
@@ -4749,8 +4941,8 @@ document.addEventListener('DOMContentLoaded', () => {
     addCI('nipple', 'ニップル φ250',  'NP-250', '個', 13, 5);
     addCI('nipple', 'ガルバ ニップル φ150', 'NP-150-GALV', '個', 2, 3);
     customItems[customItems.length-1].material = 'ガルバ';
-    // SUS 150φ×3（上書き）
-    const sus150n = addCI('nipple', 'SUS ニップル φ150', 'NP-150-SUS2', '個', 3, 3);
+    // SUS 150φ×3（以前は1個の品目と二重に入っていたので1つにした）
+    addCI('nipple', 'SUS ニップル φ150', 'NP-150-SUS', '個', 3, 3);
     customItems[customItems.length-1].material = 'SUS';
 
     // ── 90°エルボ追加 ──
@@ -4816,6 +5008,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   renderList();
+  maybeAskTidy();
 });
 </script>
 </body>
