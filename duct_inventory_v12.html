@@ -129,6 +129,10 @@ header .sub{font-size:10px;color:var(--text2);font-family:var(--mono);}
 .d-label{color:var(--text2);font-size:11px;} .d-value{font-weight:700;font-family:var(--mono);}
 .qty-adj{display:flex;align-items:center;gap:11px;margin:14px 0;}
 .adj-btn{width:42px;height:42px;border-radius:9px;border:2px solid var(--border);background:var(--surface2);color:var(--text);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:900;}
+.adj-num{width:64px;text-align:center;font-size:18px;font-weight:900;font-family:var(--mono);background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:5px 4px;-moz-appearance:textfield;}
+.adj-num:focus,.adj-display-input:focus{outline:none;border-color:var(--accent);}
+.adj-num::-webkit-inner-spin-button,.adj-num::-webkit-outer-spin-button,.adj-display-input::-webkit-inner-spin-button,.adj-display-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+.adj-display-input{flex:1;min-width:0;text-align:center;font-size:30px;font-weight:900;font-family:var(--mono);background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:6px 4px;-moz-appearance:textfield;}
 .adj-display{flex:1;text-align:center;font-size:30px;font-weight:900;font-family:var(--mono);}
 .tag{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;font-family:var(--mono);}
 .group-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:10px;font-weight:700;margin-bottom:9px;}
@@ -1862,7 +1866,7 @@ function showDetail(id, isFixed) {
       <div class="detail-row"><span class="d-label">2m 本数</span>
         <div style="display:flex;align-items:center;gap:8px;">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty2m',-1)">−</button>
-          <span id="adj2m-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${ss.qty2m||0}</span>
+          <input type="number" inputmode="decimal" min="0" onfocus="this.select()" class="adj-num" id="adj2m-${id}" value="${ss.qty2m||0}" oninput="setAdjSpiral(${id},'qty2m',this.value)">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty2m',1)">＋</button>
           <span style="font-size:11px;color:var(--text2);">本</span>
         </div>
@@ -1870,7 +1874,7 @@ function showDetail(id, isFixed) {
       <div class="detail-row"><span class="d-label">4m 本数</span>
         <div style="display:flex;align-items:center;gap:8px;">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty4m',-1)">−</button>
-          <span id="adj4m-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${ss.qty4m||0}</span>
+          <input type="number" inputmode="decimal" min="0" onfocus="this.select()" class="adj-num" id="adj4m-${id}" value="${ss.qty4m||0}" oninput="setAdjSpiral(${id},'qty4m',this.value)">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qty4m',1)">＋</button>
           <span style="font-size:11px;color:var(--text2);">本</span>
         </div>
@@ -1878,7 +1882,7 @@ function showDetail(id, isFixed) {
       <div class="detail-row"><span class="d-label">半端1m 本数</span>
         <div style="display:flex;align-items:center;gap:8px;">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qtyHalfM',-1)">−</button>
-          <span id="adjHalf-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${ss.qtyHalfM||0}</span>
+          <input type="number" inputmode="decimal" min="0" onfocus="this.select()" class="adj-num" id="adjHalf-${id}" value="${ss.qtyHalfM||0}" oninput="setAdjSpiral(${id},'qtyHalfM',this.value)">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjSpiral(${id},'qtyHalfM',1)">＋</button>
           <span style="font-size:11px;color:var(--text2);">本</span>
         </div>
@@ -1895,7 +1899,7 @@ function showDetail(id, isFixed) {
           <div style="display:flex;align-items:center;gap:8px;">
             <button class="adj-btn" style="width:32px;height:32px;font-size:16px;"
               onclick="adjFlexiLen(${id},'${len}',-1)">−</button>
-            <span id="adjfl-${id}-${len.replace('.','_')}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${cnt}</span>
+            <input type="number" inputmode="decimal" min="0" onfocus="this.select()" class="adj-num" id="adjfl-${id}-${len.replace('.','_')}" value="${cnt}" oninput="setAdjFlexi(${id},'${len}',this.value)">
             <button class="adj-btn" style="width:32px;height:32px;font-size:16px;"
               onclick="adjFlexiLen(${id},'${len}',1)">＋</button>
             <span style="font-size:11px;color:var(--text2);">本</span>
@@ -1912,7 +1916,7 @@ function showDetail(id, isFixed) {
       <div class="detail-row"><span class="d-label">${label}</span>
         <div style="display:flex;align-items:center;gap:8px;">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjAlumi(${id},'${key}',-1)">−</button>
-          <span id="adjAl-${key}-${id}" style="font-family:var(--mono);font-weight:900;font-size:18px;min-width:30px;text-align:center;">${v}</span>
+          <input type="number" inputmode="decimal" min="0" onfocus="this.select()" class="adj-num" id="adjAl-${key}-${id}" value="${v}" oninput="setAdjAlumi(${id},'${key}',this.value)">
           <button class="adj-btn" style="width:32px;height:32px;font-size:16px;" onclick="adjAlumi(${id},'${key}',1)">＋</button>
           <span style="font-size:11px;color:var(--text2);">本</span>
         </div>
@@ -1932,7 +1936,7 @@ function showDetail(id, isFixed) {
       <p style="font-size:11px;color:var(--text2);margin-top:14px;margin-bottom:7px;">在庫を直接調整</p>
       <div class="qty-adj">
         <button class="adj-btn" onclick="adjQty(${id},-1)">−</button>
-        <div class="adj-display" id="adjVal-${id}">${it.qty}</div>
+        <input type="number" inputmode="decimal" min="0" onfocus="this.select()" class="adj-display-input" id="adjVal-${id}" value="${it.qty}" oninput="adjTemp[${id}]=Math.max(0,parseFloat(this.value)||0)">
         <button class="adj-btn" onclick="adjQty(${id},1)">＋</button>
       </div>
       <button class="submit-btn" onclick="saveAdjust(${id},${isFixed})" style="background:#6366f1">調整を保存</button>`;
@@ -1993,7 +1997,11 @@ function adjSpiral(id, key, delta) {
   if (!adjTemp[id]) adjTemp[id]={ qty2m:0, qty4m:0, qtyHalfM:0 };
   adjTemp[id][key] = Math.max(0, (adjTemp[id][key]||0) + delta);
   const elId = key==='qty2m' ? `adj2m-${id}` : key==='qty4m' ? `adj4m-${id}` : `adjHalf-${id}`;
-  document.getElementById(elId).textContent = adjTemp[id][key];
+  document.getElementById(elId).value = adjTemp[id][key];
+}
+function setAdjSpiral(id, key, v) {
+  if (!adjTemp[id]) adjTemp[id]={ qty2m:0, qty4m:0, qtyHalfM:0 };
+  adjTemp[id][key] = Math.max(0, parseFloat(v)||0);
 }
 
 function saveAdjustSpiral(id) {
@@ -2025,7 +2033,11 @@ function adjFlexiLen(id, len, delta) {
   adjTemp[id][len] = Math.max(0, (adjTemp[id][len]||0) + delta);
   const elId = `adjfl-${id}-${len.replace('.','_')}`;
   const el = document.getElementById(elId);
-  if (el) el.textContent = adjTemp[id][len];
+  if (el) el.value = adjTemp[id][len];
+}
+function setAdjFlexi(id, len, v) {
+  if (!adjTemp[id]) adjTemp[id] = {};
+  adjTemp[id][len] = Math.max(0, parseInt(v)||0);
 }
 
 function saveAdjustFlexi(id) {
@@ -2059,7 +2071,11 @@ function adjAlumi(id, key, delta) {
   if (!adjTemp[id] || typeof adjTemp[id] !== 'object') adjTemp[id] = { full:0, half:0 };
   adjTemp[id][key] = Math.max(0, (adjTemp[id][key]||0) + delta);
   const el = document.getElementById(`adjAl-${key}-${id}`);
-  if (el) el.textContent = adjTemp[id][key];
+  if (el) el.value = adjTemp[id][key];
+}
+function setAdjAlumi(id, key, v) {
+  if (!adjTemp[id] || typeof adjTemp[id] !== 'object') adjTemp[id] = { full:0, half:0 };
+  adjTemp[id][key] = Math.max(0, parseInt(v)||0);
 }
 function saveAdjustAlumi(id) {
   const ci = customItems.find(x=>x.id===id); if (!ci) return;
@@ -2080,7 +2096,7 @@ function saveAdjustAlumi(id) {
 
 function adjQty(id, delta) {
   adjTemp[id]=Math.max(0,(adjTemp[id]??0)+delta);
-  document.getElementById('adjVal-'+id).textContent=adjTemp[id];
+  document.getElementById('adjVal-'+id).value=adjTemp[id];
 }
 function saveAdjust(id, isFixed) {
   const it=getAllItems().find(x=>x.id===id);
@@ -2094,7 +2110,7 @@ function saveAdjust(id, isFixed) {
     history.unshift({ id:Date.now(), itemId:id, itemName:it.name, group:it.group, type:diff>0?'in':'out', qty:Math.abs(diff), date:ymd(new Date()), note:'手動調整' });
   }
   save(); adjTemp={};
-  pushUndo(_snap, `手動調整：${it.name}　${it.qty} → ${nq}`);
+  pushUndo(_snap, `手動調整：${it.name}　${nq-diff} → ${nq}`);
   document.getElementById('detailModal').classList.remove('show');
   renderList();
 }
