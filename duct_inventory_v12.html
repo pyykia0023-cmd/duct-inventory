@@ -29,6 +29,12 @@ header{background:var(--surface);border-bottom:2px solid var(--accent);padding:1
 .move-stock-info .msi-pick.zero{cursor:default;}
 .move-stock-info .msi-after{margin-top:6px;font-size:13px;font-weight:700;color:var(--text);}
 .move-stock-info .msi-total{margin-top:7px;font-size:12px;color:var(--text2);}
+.conn-mini{display:inline-flex;gap:4px;}
+.conn-mini button{font-size:12px;font-weight:700;font-family:var(--sans);padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);cursor:pointer;text-transform:none;letter-spacing:0;}
+.conn-mini button.on{border-color:var(--accent);background:var(--accent);color:#fff;}
+.conn-seg{display:flex;gap:6px;margin-top:4px;}
+.conn-seg button{flex:1;padding:10px 0;font-size:14px;font-weight:700;font-family:var(--sans);border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);cursor:pointer;}
+.conn-seg button.on{border-color:var(--accent);background:rgba(249,115,22,.15);color:var(--accent);}
 .sp-mini{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0;padding:3px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);}
 .sp-mini input{width:16px;height:16px;margin:0;accent-color:var(--accent);}
 .undo-btn{margin-left:auto;background:var(--surface2);color:var(--accent2);border:1px solid var(--accent);border-radius:8px;padding:7px 11px;font-size:13px;font-weight:700;font-family:var(--sans);cursor:pointer;display:none;white-space:nowrap;}
@@ -731,12 +737,12 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       <!-- T管・Y管：主管φ × 枝管φ -->
       <div id="branchSize2" style="display:none;">
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchS1sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="conn-mini" id="branchS1conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchS1','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchS1','FG')">FG</button></span></label>
           <select id="branchS1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchS1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchS2sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="conn-mini" id="branchS2conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchS2','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchS2','FG')">FG</button></span></label>
           <select id="branchS2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchS2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
@@ -744,22 +750,22 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       <!-- クロス管：主管φ × 主管φ × 枝管φ × 枝管φ -->
       <div id="branchSize4" style="display:none;">
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ①（φ）<span class="sp-mini"><input type="checkbox" id="branchX1sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ①（φ）<span class="conn-mini" id="branchX1conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchX1','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchX1','FG')">FG</button></span></label>
           <select id="branchX1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchX1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ②（φ）<span class="sp-mini"><input type="checkbox" id="branchX2sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ②（φ）<span class="conn-mini" id="branchX2conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchX2','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchX2','FG')">FG</button></span></label>
           <select id="branchX2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchX2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ①（φ）<span class="sp-mini"><input type="checkbox" id="branchX3sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ①（φ）<span class="conn-mini" id="branchX3conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchX3','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchX3','FG')">FG</button></span></label>
           <select id="branchX3" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchX3c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ②（φ）<span class="sp-mini"><input type="checkbox" id="branchX4sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ②（φ）<span class="conn-mini" id="branchX4conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchX4','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchX4','FG')">FG</button></span></label>
           <select id="branchX4" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchX4c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
@@ -767,17 +773,17 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       <!-- RT管・RY管：主管φ × 中間φ × 枝管φ -->
       <div id="branchSize3" style="display:none;">
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchR1sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="conn-mini" id="branchR1conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchR1','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchR1','FG')">FG</button></span></label>
           <select id="branchR1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchR1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">中間サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchR2sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">中間サイズ（φ）<span class="conn-mini" id="branchR2conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchR2','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchR2','FG')">FG</button></span></label>
           <select id="branchR2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchR2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchR3sp" onchange="buildBranchName()"> SP</span></label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="conn-mini" id="branchR3conn" data-v="" data-fn="buildBranchName"><button type="button" data-c="SP" onclick="togglePortConn('branchR3','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('branchR3','FG')">FG</button></span></label>
           <select id="branchR3" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchR3c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
@@ -787,12 +793,12 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     <!-- R管：主管φ × 枝管φ（r_pipe のとき表示） -->
     <div id="rpipeBlock" style="display:none;">
       <div class="field">
-        <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="rpipeS1sp" onchange="buildRpipeName()"> SP</span></label>
+        <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="conn-mini" id="rpipeS1conn" data-v="" data-fn="buildRpipeName"><button type="button" data-c="SP" onclick="togglePortConn('rpipeS1','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('rpipeS1','FG')">FG</button></span></label>
         <select id="rpipeS1" onchange="buildRpipeName()"><option value="">── 選択 ──</option></select>
         <input type="number" id="rpipeS1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildRpipeName()">
       </div>
       <div class="field">
-        <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="rpipeS2sp" onchange="buildRpipeName()"> SP</span></label>
+        <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="conn-mini" id="rpipeS2conn" data-v="" data-fn="buildRpipeName"><button type="button" data-c="SP" onclick="togglePortConn('rpipeS2','SP')">SP</button><button type="button" data-c="FG" onclick="togglePortConn('rpipeS2','FG')">FG</button></span></label>
         <select id="rpipeS2" onchange="buildRpipeName()"><option value="">── 選択 ──</option></select>
         <input type="number" id="rpipeS2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildRpipeName()">
       </div>
@@ -859,14 +865,13 @@ canvas.inv-chart{width:100%;border-radius:6px;}
 
     <!-- SP チェックボックス（対応グループのみ表示） -->
     <div class="field" id="spBlock" style="display:none;">
-      <label style="text-transform:none;letter-spacing:0;">特記</label>
-      <label class="toggle-wrap" style="margin-top:4px;">
-        <span class="toggle">
-          <input type="checkbox" id="spCheck" onchange="onSpCheckChange()">
-          <span class="toggle-slider"></span>
-        </span>
-        SP（スパイラル接続口）
-      </label>
+      <label style="text-transform:none;letter-spacing:0;">接続口</label>
+      <div class="conn-seg">
+        <button type="button" id="connBtn-" class="on" onclick="setConn('')">なし</button>
+        <button type="button" id="connBtn-SP" onclick="setConn('SP')">SP</button>
+        <button type="button" id="connBtn-FG" onclick="setConn('FG')">FG</button>
+      </div>
+      <div id="connNameHint" style="display:none;font-size:11px;color:var(--text2);margin-top:6px;">品名の後ろに付きます（例：VD φ200 FG）</div>
     </div>
 
     <!-- 品名（サイズ非対応カテゴリ or 手動） -->
@@ -1466,7 +1471,8 @@ const DUCT_SIZES = [];
 for (let s=75; s<=500; s+=25) DUCT_SIZES.push(s);
 
 const SIZE_GROUPS = ['spiral','elbow90','elbow45','branch','r_pipe','nipple','collar','cap','kinami','steel_16t','band'];
-const SP_GROUPS   = ['elbow90','elbow45','branch','r_pipe','collar','cap','kinami','steel_16t','damper'];
+const SP_GROUPS   = ['elbow90','elbow45','branch','r_pipe','nipple','collar','cap','kinami','steel_16t','damper'];
+const FG_GROUPS   = ['elbow90','elbow45','branch','r_pipe','nipple','steel_16t','damper'];
 const GROUP_PREFIX = {
   spiral:'スパイラルダクト', elbow90:'エルボ 90°', elbow45:'エルボ 45°', r_pipe:'R管',
   nipple:'ニップル', collar:'カラー', cap:'キャップ', steel_16t:'1.6t', band:'バンド',
@@ -1494,10 +1500,20 @@ function setupBranchSelect(selId, customId) {
   };
   cus.style.display = 'none';
   cus.value = '';
-  const sp = document.getElementById(selId + 'sp');
-  if (sp) sp.checked = false;
+  setPortConn(selId, '');
 }
-function portSP(selId) { const el = document.getElementById(selId + 'sp'); return !!(el && el.checked); }
+function portConn(selId) { const el = document.getElementById(selId + 'conn'); return el ? (el.dataset.v || '') : ''; }
+function portSP(selId) { return portConn(selId) === 'SP'; }
+function setPortConn(selId, v) {
+  const el = document.getElementById(selId + 'conn'); if (!el) return;
+  el.dataset.v = v;
+  el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === v));
+}
+function togglePortConn(selId, c) {
+  setPortConn(selId, portConn(selId) === c ? '' : c);
+  const el = document.getElementById(selId + 'conn');
+  const fn = el && window[el.dataset.fn]; if (typeof fn === 'function') fn();
+}
 
 function getBranchSize(selId, customId) {
   const sel = document.getElementById(selId);
@@ -1526,9 +1542,13 @@ function onGroupChange() {
   document.getElementById('spBlock').style.display         = showSP   ? '' : 'none';
   document.getElementById('nameBlock').style.display       = (showSize || isBand || isBranch || isRpipe || isFlexi) ? 'none' : '';
 
-  // SPチェックをリセット
-  const spCheck = document.getElementById('spCheck');
-  if (spCheck) spCheck.checked = false;
+  // 接続口をリセット（FGは対象カテゴリのみ）
+  newConn = '';
+  updateConnButtons();
+  const fgBtn = document.getElementById('connBtn-FG');
+  if (fgBtn) fgBtn.style.display = FG_GROUPS.includes(gid) ? '' : 'none';
+  const hint = document.getElementById('connNameHint');
+  if (hint) hint.style.display = (showSP && !showSize) ? '' : 'none';
   // 長さをリセット
   const steelLen = document.getElementById('steelLen');
   if (steelLen) steelLen.value = '';
@@ -1601,7 +1621,12 @@ function addItem() {
   const isRpipe  = gid === 'r_pipe';
   const isFlexi = isFlexiGroup(gid);
   const showSize = SIZE_GROUPS.includes(gid) && !isBranch && !isRpipe && !isFlexi;
-  const name = document.getElementById('newName').value.trim();
+  let name = document.getElementById('newName').value.trim();
+  if (!showSize && !isBranch && !isRpipe && !isFlexi && SP_GROUPS.includes(gid) && newConn && name && !new RegExp('\\s'+newConn+'$').test(name)) {
+    name = `${name} ${newConn}`;
+    const codeEl = document.getElementById('newCode');
+    if (codeEl.value.trim()) codeEl.value = `${codeEl.value.trim()}-${newConn}`;
+  }
   if ((showSize || isBranch || isRpipe || isFlexi) && !name) { alert('サイズ・種別を選択してください'); return; }
   if (!showSize && !isBranch && !isRpipe && !isFlexi && !name) { alert('品名を入力してください'); return; }
   const code   = document.getElementById('newCode').value.trim();
@@ -1663,11 +1688,11 @@ function buildBranchName() {
     document.getElementById('newCode').value = '';
     return;
   }
-  const sps = ids.map(portSP);
-  const sizeStr = sizes.map((s,i)=>`φ${s}${sps[i]?' SP':''}`).join('×');
+  const sps = ids.map(portConn);
+  const sizeStr = sizes.map((s,i)=>`φ${s}${sps[i]?' '+sps[i]:''}`).join('×');
   const codeType = type === 'クロス管' ? 'X' : type.replace('管','');
   document.getElementById('newName').value = `${type} ${sizeStr}`;
-  document.getElementById('newCode').value = `${codeType}-${sizes.map((s,i)=>s+(sps[i]?'SP':'')).join('-')}`;
+  document.getElementById('newCode').value = `${codeType}-${sizes.map((s,i)=>s+(sps[i]||'')).join('-')}`;
 }
 
 function buildRpipeName() {
@@ -1678,9 +1703,9 @@ function buildRpipeName() {
     document.getElementById('newCode').value = '';
     return;
   }
-  const sp1 = portSP('rpipeS1'), sp2 = portSP('rpipeS2');
-  document.getElementById('newName').value = `R管 φ${s1}${sp1?' SP':''}×φ${s2}${sp2?' SP':''}`;
-  document.getElementById('newCode').value = `RP-${s1}${sp1?'SP':''}-${s2}${sp2?'SP':''}`;
+  const c1 = portConn('rpipeS1'), c2 = portConn('rpipeS2');
+  document.getElementById('newName').value = `R管 φ${s1}${c1?' '+c1:''}×φ${s2}${c2?' '+c2:''}`;
+  document.getElementById('newCode').value = `RP-${s1}${c1}-${s2}${c2}`;
 }
 
 function onSizeSelect() {
@@ -1708,9 +1733,12 @@ function onSizeCustomInput() {
   if (val > 0) applyNameCode(gid, val);
 }
 
-function isSPChecked() {
-  const el = document.getElementById('spCheck');
-  return el && el.checked;
+function isSPChecked() { return newConn === 'SP'; }
+// 接続口（なし / SP / FG）
+let newConn = '';
+function setConn(v) { newConn = v; updateConnButtons(); onSpCheckChange(); }
+function updateConnButtons() {
+  ['', 'SP', 'FG'].forEach(v => { const b = document.getElementById('connBtn-'+v); if (b) b.classList.toggle('on', newConn === v); });
 }
 
 function onSpCheckChange() {
@@ -1758,10 +1786,10 @@ function onBandTypeChange() {
 }
 
 function applyNameCode(gid, size) {
-  const sp  = isSPChecked() && SP_GROUPS.includes(gid);
+  const conn = SP_GROUPS.includes(gid) ? newConn : '';
   const len = (gid === 'steel_16t') ? getSteelLen() : null;
   const lenStr = len ? ` ${len}L` : '';
-  const spStr  = sp  ? ' SP' : '';
+  const spStr  = conn ? ' ' + conn : '';
 
   if (gid === 'band') {
     const typeVal = document.getElementById('bandType')?.value || 'hang';
@@ -1775,7 +1803,7 @@ function applyNameCode(gid, size) {
   const prefix = kType || GROUP_PREFIX[gid] || groupById(gid).label;
   const codeBase = kType ? (kType === '40メッシュ' ? 'M40' : 'KA') : (CODE_BASE[gid]||'IT');
   document.getElementById('newName').value = `${prefix} φ${size}${lenStr}${spStr}`;
-  document.getElementById('newCode').value = `${codeBase}-${size}${len ? '-'+len+'L' : ''}${sp ? '-SP' : ''}`;
+  document.getElementById('newCode').value = `${codeBase}-${size}${len ? '-'+len+'L' : ''}${conn ? '-'+conn : ''}`;
 }
 
 function showAddItemModal() {
