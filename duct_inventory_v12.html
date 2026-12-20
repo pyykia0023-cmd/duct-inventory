@@ -681,12 +681,18 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       別のデバイスや再インストール時にも復元できます。
     </p>
     <div id="lastBackupInfo" style="font-size:12px;color:var(--text2);margin-bottom:8px;"></div>
-    <button class="submit-btn" onclick="exportData()" style="background:#6366f1;">⬇ バックアップを保存（エクスポート）</button>
+    <button class="submit-btn" onclick="exportData()" style="background:#6366f1;">⬇ バックアップを外に保存</button>
+    <p style="font-size:11px;color:var(--text2);margin-top:6px;line-height:1.6;">共有メニューが出たら「ファイルに保存」やGoogleドライブを選んでください。</p>
     <div style="margin-top:12px;">
       <label style="display:block;font-size:11px;color:var(--text2);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">📂 バックアップから復元（インポート）</label>
-      <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importData(event)">
+      <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" style="display:none;" onchange="importData(event)">
       <button class="submit-btn" onclick="document.getElementById('importFile').click()" style="background:var(--surface2);color:var(--text);border:1px solid var(--border);">⬆ ファイルを選択して復元</button>
-      <p style="font-size:11px;color:var(--red);margin-top:8px;">※ 復元すると現在のデータは上書きされます</p>
+      <p style="font-size:11px;color:var(--red);margin-top:8px;">※ 復元すると現在のデータは上書きされます（直前の状態は下の自動保存に残ります）</p>
+    </div>
+    <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px;">
+      <label style="display:block;font-size:11px;color:var(--text2);font-weight:700;letter-spacing:.08em;margin-bottom:6px;">🕘 自動保存（この端末内・毎日）</label>
+      <p style="font-size:11px;color:var(--text2);margin-bottom:8px;line-height:1.6;">毎日の最後の状態を14日分、自動で残します。間違えて消した時に戻せます。<br>※ スマホの故障・紛失には備えられないので、週1回は上のボタンで外に保存してください。</p>
+      <div id="snapList" style="font-size:12px;color:var(--text2);"></div>
     </div>
   </div>
   <div class="form-card" style="margin-top:0;">
@@ -1289,6 +1295,7 @@ function save() {
   localStorage.setItem('dv3_history',       JSON.stringify(history));
   localStorage.setItem('dv3_group_order',   JSON.stringify(groupOrder));
   localStorage.setItem('dv3_item_order',    JSON.stringify(itemOrder));
+  try { scheduleDailySnapshot(); } catch(e) {}
 }
 
 // ══════════════════════════════════════════════
@@ -4202,9 +4209,9 @@ function registerSlipItems() {
 // ══════════════════════════════════════════════
 //  バックアップ・復元
 // ══════════════════════════════════════════════
-function exportData() {
-  const data = {
-    version: 1,
+function backupPayload() {
+  return {
+    version: 2,
     exportedAt: new Date().toISOString(),
     customGroups,
     customItems,
@@ -4212,19 +4219,149 @@ function exportData() {
     spiralStock,
     flexiStock,
     history,
+    groupOrder,
+    itemOrder,
+    siteTags,
   };
-  const json = JSON.stringify(data, null, 2);
-  const blob = new Blob([json], { type: 'application/json' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  const date = ymd(new Date()).replace(/-/g,'');
-  a.href     = url;
-  a.download = `duct_inventory_${date}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+}
+function markBackedUp() {
   try { localStorage.setItem('dv3_last_backup', new Date().toISOString()); } catch(e) {}
   renderBackupInfo();
   try { renderList(); } catch(e) {}
+}
+function downloadBackup(json, name) {
+  const blob = new Blob([json], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function exportData() {
+  const json = JSON.stringify(backupPayload(), null, 2);
+  const date = ymd(new Date()).replace(/-/g,'');
+  const name = `duct_inventory_${date}.json`;
+  // 共有メニュー（Googleドライブ・ファイル・LINE等）で1タップ保存。使えない端末はダウンロード。
+  if (navigator.share && navigator.canShare) {
+    let file = new File([json], name, { type: 'application/json' });
+    // Androidは .json を共有できないことがあるので、その時は .txt で共有（復元はどちらでもOK）
+    if (!navigator.canShare({ files: [file] })) file = new File([json], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
+    if (navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'ダクト在庫バックアップ' });
+        markBackedUp();
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // キャンセル
+      }
+    }
+  }
+  downloadBackup(json, name);
+  markBackedUp();
+}
+
+// ══════════════════════════════════════════════
+//  自動保存（端末内スナップショット・IndexedDB）
+// ══════════════════════════════════════════════
+const SNAP_KEEP_DAYS = 14;
+const SNAP_KEEP_PRE  = 5;
+let snapDbPromise = null;
+function snapDb() {
+  if (!window.indexedDB) return Promise.reject(new Error('no indexedDB'));
+  if (!snapDbPromise) snapDbPromise = new Promise((res, rej) => {
+    const r = indexedDB.open('dv3_snapshots', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('snaps', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror   = () => { snapDbPromise = null; rej(r.error); };
+  });
+  return snapDbPromise;
+}
+function snapTx(mode, fn) {
+  return snapDb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction('snaps', mode);
+    const st = tx.objectStore('snaps');
+    let out;
+    Promise.resolve(fn(st, v => { out = v; }));
+    tx.oncomplete = () => res(out);
+    tx.onerror = tx.onabort = () => rej(tx.error);
+  }));
+}
+function snapAll() {
+  return snapTx('readonly', (st, set) => { const r = st.getAll(); r.onsuccess = () => set(r.result || []); });
+}
+// kind: 'day'（その日の最後の状態）/ 'pre'（復元する直前の状態）
+async function saveSnapshot(kind) {
+  if (!Array.isArray(customItems) || !customItems.length) return; // 空の状態では上書きしない
+  const now = new Date();
+  const id = kind === 'pre' ? `pre-${now.getTime()}` : `day-${ymd(now)}`;
+  const data = backupPayload();
+  await snapTx('readwrite', st => st.put({ id, kind, at: now.toISOString(), data }));
+  // 古いものを削除
+  const all = await snapAll();
+  const old = [];
+  ['day','pre'].forEach(k => {
+    const keep = k === 'day' ? SNAP_KEEP_DAYS : SNAP_KEEP_PRE;
+    all.filter(x => x.kind === k).sort((a,b) => b.at.localeCompare(a.at)).slice(keep).forEach(x => old.push(x.id));
+  });
+  if (old.length) await snapTx('readwrite', st => old.forEach(id => st.delete(id)));
+  renderSnapList();
+}
+let snapTimer = null;
+function scheduleDailySnapshot() {
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => saveSnapshot('day').catch(() => {}), 2000);
+}
+async function renderSnapList() {
+  const el = document.getElementById('snapList');
+  if (!el) return;
+  let all;
+  try { all = await snapAll(); } catch (e) { el.textContent = 'この端末では自動保存が使えません'; return; }
+  if (!all.length) { el.textContent = 'まだありません（入出庫すると自動で残ります）'; return; }
+  all.sort((a,b) => b.at.localeCompare(a.at));
+  el.innerHTML = all.map(x => {
+    const dt = new Date(x.at);
+    const when = `${dt.getMonth()+1}/${dt.getDate()} ${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+    const label = x.kind === 'pre' ? `${when}（復元する前の状態）` : `${when} 時点`;
+    const n = (x.data.history || []).length;
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
+      <span style="color:var(--text);">${label}<span style="color:var(--text2);font-size:11px;">　履歴${n}件</span></span>
+      <button class="btn" style="padding:5px 10px;font-size:12px;white-space:nowrap;background:var(--surface2);color:var(--text);border:1px solid var(--border);" onclick="restoreSnapshot('${x.id}')">この状態に戻す</button>
+    </div>`;
+  }).join('');
+}
+async function restoreSnapshot(id) {
+  const all = await snapAll();
+  const x = all.find(s => s.id === id);
+  if (!x) { alert('見つかりませんでした'); return; }
+  if (!confirm('現在のデータをこの時点の状態に戻します。\n（今の状態は「復元する前の状態」として残ります）\nよろしいですか？')) return;
+  await applyBackupData(x.data);
+}
+
+// バックアップデータを反映（ファイル復元・自動保存からの復元で共通）
+async function applyBackupData(data) {
+  // 上書きする前に今の状態を退避
+  try { await saveSnapshot('pre'); } catch (e) {
+    if (!confirm('今の状態を退避できませんでした。\nこのまま上書きしますか？')) return;
+  }
+  customGroups = data.customGroups  || [];
+  customItems  = data.customItems   || [];
+  stockOverlay = data.stockOverlay  || {};
+  spiralStock  = data.spiralStock   || {};
+  flexiStock   = data.flexiStock    || {};
+  history      = data.history       || [];
+  // version 2 以降のみ含まれる項目（古いファイルでは今の設定を残す）
+  if (Array.isArray(data.groupOrder)) groupOrder = data.groupOrder;
+  if (Array.isArray(data.itemOrder))  itemOrder  = data.itemOrder;
+  if (Array.isArray(data.siteTags))   { siteTags = data.siteTags; saveSiteTags(); }
+  save();
+  undoStack = []; saveUndo(); updateUndoBtn();
+  renderList();
+  try { renderSiteTagList(); } catch(e) {}
+  renderSnapList();
+  alert('✅ 復元しました！');
 }
 
 const BACKUP_REMIND_DAYS = 7;
@@ -4251,30 +4388,27 @@ function renderBackupInfo() {
   const dt = new Date(t), d = backupDaysAgo();
   el.textContent = `最後のバックアップ：${dt.getFullYear()}/${dt.getMonth()+1}/${dt.getDate()}（${d===0?'今日':d+'日前'}）`;
 }
-document.addEventListener('DOMContentLoaded', renderBackupInfo);
+document.addEventListener('DOMContentLoaded', () => {
+  renderBackupInfo();
+  renderSnapList();
+  setTimeout(() => saveSnapshot('day').catch(() => {}), 1500); // 起動時にもその日の分を残す
+});
 
 function importData(event) {
   const file = event.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = e => {
+  reader.onload = async e => {
+    let data;
     try {
-      const data = JSON.parse(e.target.result);
-      if (!data.version) { alert('形式が正しくありません'); return; }
-      if (!confirm('現在のデータをバックアップファイルで上書きします。\nよろしいですか？')) return;
-      customGroups = data.customGroups  || [];
-      customItems  = data.customItems   || [];
-      stockOverlay = data.stockOverlay  || {};
-      spiralStock  = data.spiralStock   || {};
-      flexiStock   = data.flexiStock    || {};
-      history      = data.history       || [];
-      save();
-      undoStack = []; saveUndo(); updateUndoBtn();
-      renderList();
-      alert('✅ 復元しました！');
+      data = JSON.parse(e.target.result);
     } catch(err) {
       alert('読み込みに失敗しました。正しいバックアップファイルか確認してください。');
+      return;
     }
+    if (!data || !data.version) { alert('形式が正しくありません'); return; }
+    if (!confirm('現在のデータをバックアップファイルで上書きします。\n（今の状態は自動保存に残ります）\nよろしいですか？')) return;
+    await applyBackupData(data);
   };
   reader.readAsText(file);
   // 同じファイルを再選択できるようリセット
