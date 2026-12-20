@@ -29,6 +29,8 @@ header{background:var(--surface);border-bottom:2px solid var(--accent);padding:1
 .move-stock-info .msi-pick.zero{cursor:default;}
 .move-stock-info .msi-after{margin-top:6px;font-size:13px;font-weight:700;color:var(--text);}
 .move-stock-info .msi-total{margin-top:7px;font-size:12px;color:var(--text2);}
+.sp-mini{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0;padding:3px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface2);}
+.sp-mini input{width:16px;height:16px;margin:0;accent-color:var(--accent);}
 .undo-btn{margin-left:auto;background:var(--surface2);color:var(--accent2);border:1px solid var(--accent);border-radius:8px;padding:7px 11px;font-size:13px;font-weight:700;font-family:var(--sans);cursor:pointer;display:none;white-space:nowrap;}
 .undo-btn.show{display:block;} .undo-btn:active{transform:scale(.96);}
 .undo-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#262a3a;border:1px solid var(--accent);color:var(--text);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;z-index:3000;box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;width:min(380px,calc(100vw - 24px));justify-content:space-between;}
@@ -726,12 +728,12 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       <!-- T管・Y管：主管φ × 枝管φ -->
       <div id="branchSize2" style="display:none;">
         <div class="field">
-          <label>主管サイズ（φ）</label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchS1sp" onchange="buildBranchName()"> SP</span></label>
           <select id="branchS1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchS1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label>枝管サイズ（φ）</label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchS2sp" onchange="buildBranchName()"> SP</span></label>
           <select id="branchS2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchS2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
@@ -739,17 +741,17 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       <!-- RT管・RY管：主管φ × 中間φ × 枝管φ -->
       <div id="branchSize3" style="display:none;">
         <div class="field">
-          <label>主管サイズ（φ）</label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchR1sp" onchange="buildBranchName()"> SP</span></label>
           <select id="branchR1" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchR1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label>中間サイズ（φ）</label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">中間サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchR2sp" onchange="buildBranchName()"> SP</span></label>
           <select id="branchR2" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchR2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
         <div class="field">
-          <label>枝管サイズ（φ）</label>
+          <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="branchR3sp" onchange="buildBranchName()"> SP</span></label>
           <select id="branchR3" onchange="buildBranchName()"><option value="">── 選択 ──</option></select>
           <input type="number" id="branchR3c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildBranchName()">
         </div>
@@ -759,12 +761,12 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     <!-- R管：主管φ × 枝管φ（r_pipe のとき表示） -->
     <div id="rpipeBlock" style="display:none;">
       <div class="field">
-        <label>主管サイズ（φ）</label>
+        <label style="display:flex;align-items:center;justify-content:space-between;">主管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="rpipeS1sp" onchange="buildRpipeName()"> SP</span></label>
         <select id="rpipeS1" onchange="buildRpipeName()"><option value="">── 選択 ──</option></select>
         <input type="number" id="rpipeS1c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildRpipeName()">
       </div>
       <div class="field">
-        <label>枝管サイズ（φ）</label>
+        <label style="display:flex;align-items:center;justify-content:space-between;">枝管サイズ（φ）<span class="sp-mini"><input type="checkbox" id="rpipeS2sp" onchange="buildRpipeName()"> SP</span></label>
         <select id="rpipeS2" onchange="buildRpipeName()"><option value="">── 選択 ──</option></select>
         <input type="number" id="rpipeS2c" placeholder="任意入力" min="1" style="margin-top:6px;display:none;" oninput="buildRpipeName()">
       </div>
@@ -1448,15 +1450,19 @@ function buildSizeOptions() {
 function setupBranchSelect(selId, customId) {
   const sel = document.getElementById(selId);
   const cus = document.getElementById(customId);
+  const build = selId.startsWith('rpipe') ? buildRpipeName : buildBranchName;
   sel.innerHTML = buildSizeOptions();
   sel.onchange = () => {
     cus.style.display = sel.value === 'custom' ? '' : 'none';
     if (sel.value !== 'custom') cus.value = '';
-    buildBranchName();
+    build();
   };
   cus.style.display = 'none';
   cus.value = '';
+  const sp = document.getElementById(selId + 'sp');
+  if (sp) sp.checked = false;
 }
+function portSP(selId) { const el = document.getElementById(selId + 'sp'); return !!(el && el.checked); }
 
 function getBranchSize(selId, customId) {
   const sel = document.getElementById(selId);
@@ -1473,7 +1479,7 @@ function onGroupChange() {
   const isRpipe  = gid === 'r_pipe';
   const isFlexi = isFlexiGroup(gid);
   const showSize = SIZE_GROUPS.includes(gid) && !isBranch && !isRpipe && !isFlexi;
-  const showSP   = SP_GROUPS.includes(gid);
+  const showSP   = SP_GROUPS.includes(gid) && !isBranch && !isRpipe; // 分岐管・R管はサイズごとにSP
 
   document.getElementById('bandTypeBlock').style.display   = isBand   ? '' : 'none';
   document.getElementById('branchTypeBlock').style.display = isBranch ? '' : 'none';
@@ -1605,11 +1611,12 @@ function buildBranchName() {
     document.getElementById('newCode').value = '';
     return;
   }
-  const sp = isSPChecked();
-  const sizeStr = sizes.map(s=>`φ${s}`).join('×');
+  const ids = is2 ? ['branchS1','branchS2'] : ['branchR1','branchR2','branchR3'];
+  const sps = ids.map(portSP);
+  const sizeStr = sizes.map((s,i)=>`φ${s}${sps[i]?' SP':''}`).join('×');
   const codeType = type.replace('管','');
-  document.getElementById('newName').value = `${type} ${sizeStr}${sp ? ' SP' : ''}`;
-  document.getElementById('newCode').value = `${codeType}-${sizes.join('-')}${sp ? '-SP' : ''}`;
+  document.getElementById('newName').value = `${type} ${sizeStr}`;
+  document.getElementById('newCode').value = `${codeType}-${sizes.map((s,i)=>s+(sps[i]?'SP':'')).join('-')}`;
 }
 
 function buildRpipeName() {
@@ -1620,9 +1627,9 @@ function buildRpipeName() {
     document.getElementById('newCode').value = '';
     return;
   }
-  const sp = isSPChecked();
-  document.getElementById('newName').value = `R管 φ${s1}×φ${s2}${sp ? ' SP' : ''}`;
-  document.getElementById('newCode').value = `RP-${s1}-${s2}${sp ? '-SP' : ''}`;
+  const sp1 = portSP('rpipeS1'), sp2 = portSP('rpipeS2');
+  document.getElementById('newName').value = `R管 φ${s1}${sp1?' SP':''}×φ${s2}${sp2?' SP':''}`;
+  document.getElementById('newCode').value = `RP-${s1}${sp1?'SP':''}-${s2}${sp2?'SP':''}`;
 }
 
 function onSizeSelect() {
