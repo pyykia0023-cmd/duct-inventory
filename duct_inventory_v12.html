@@ -24,6 +24,10 @@ header{background:var(--surface);border-bottom:2px solid var(--accent);padding:1
 .move-stock-info .msi-row{display:flex;flex-wrap:wrap;gap:6px;}
 .move-stock-info .msi-chip{background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:5px 9px;font-size:14px;font-family:var(--mono);font-weight:700;}
 .move-stock-info .msi-chip.zero{opacity:.4;}
+.move-stock-info .msi-pick{cursor:pointer;font-size:15px;padding:9px 12px;border-width:2px;}
+.move-stock-info .msi-pick.sel{border-color:var(--red);color:var(--red);background:rgba(239,68,68,.12);}
+.move-stock-info .msi-pick.zero{cursor:default;}
+.move-stock-info .msi-after{margin-top:6px;font-size:13px;font-weight:700;color:var(--text);}
 .move-stock-info .msi-total{margin-top:7px;font-size:12px;color:var(--text2);}
 .undo-btn{margin-left:auto;background:var(--surface2);color:var(--accent2);border:1px solid var(--accent);border-radius:8px;padding:7px 11px;font-size:13px;font-weight:700;font-family:var(--sans);cursor:pointer;display:none;white-space:nowrap;}
 .undo-btn.show{display:block;} .undo-btn:active{transform:scale(.96);}
@@ -434,7 +438,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
 
     <!-- スパイラル材のみ表示される長さ選択 -->
     <div id="spiralLenBlock" style="display:none;">
-      <div class="field">
+      <div class="field" id="spiralLenField">
         <label>長さ</label>
         <div class="type-toggle" style="gap:6px;">
           <div class="type-btn" id="len-2m" onclick="setLen('2m')">2m</div>
@@ -448,7 +452,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       </div>
       <div class="field">
         <label>本数</label>
-        <input type="number" id="moveQty" min="1" value="1">
+        <input type="number" id="moveQty" min="1" value="1" oninput="updateSpiralSummary();updatePickAfter()">
       </div>
       <div id="spiralSummary" style="background:var(--surface2);border-radius:8px;padding:10px 13px;font-size:12px;color:var(--text2);margin-bottom:13px;display:none;">
         📐 <span id="spiralSummaryText"></span>
@@ -457,7 +461,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
 
     <!-- フレキ類（長さ管理品）の長さ入力 -->
     <div id="flexiLenBlock" style="display:none;">
-      <div class="field">
+      <div class="field" id="flexiLenField">
         <label>長さ（m）</label>
         <select id="flexiLenSelect" onchange="onFlexiLenChange()">
           <option value="">── 選択 ──</option>
@@ -466,7 +470,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       </div>
       <div class="field">
         <label>本数</label>
-        <input type="number" id="flexiQty" min="1" value="1" oninput="updateFlexiSummary()">
+        <input type="number" id="flexiQty" min="1" value="1" oninput="updateFlexiSummary();updatePickAfter()">
       </div>
       <div id="flexiSummaryBox" style="background:var(--surface2);border-radius:8px;padding:10px 13px;font-size:12px;color:var(--text2);margin-bottom:13px;display:none;">
         📐 <span id="flexiSummaryText"></span>
@@ -483,7 +487,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
         </div>
       </div>
       <label>数量</label>
-      <input type="number" id="moveQtyNormal" min="1" value="1">
+      <input type="number" id="moveQtyNormal" min="1" value="1" oninput="updatePickAfter()">
     </div>
 
     <div class="field"><label>日付</label><input type="date" id="moveDate"></div>
@@ -1998,6 +2002,8 @@ function setMoveType(t) {
   moveType=t;
   document.getElementById('btn-in').className ='type-btn'+(t==='in' ?' active-in':'');
   document.getElementById('btn-out').className='type-btn'+(t==='out'?' active-out':'');
+  const v = document.getElementById('moveItem')?.value;
+  renderMoveStockInfo(v && v !== '__new__' ? parseFloat(v) : null);
 }
 
 function populateMoveCat() {
@@ -2055,36 +2061,125 @@ function buildFlexiLenOptions(mode) {
   return null;
 }
 
-// 入出庫：選択中の品目の在庫内訳を表示
+// 入出庫：選択中の品目の在庫内訳を表示（出庫時は内訳から選択）
+// 内訳の各項目 { key, label, n, unit, lenM }
+function stockParts(it) {
+  if (it.group === 'spiral') {
+    const ss = spiralStock[it.id] || {};
+    return { kind:'spiral', parts:[
+      { key:'2m',   label:'2m',     n:ss.qty2m||0,    unit:'本', lenM:2 },
+      { key:'4m',   label:'4m',     n:ss.qty4m||0,    unit:'本', lenM:4 },
+      { key:'half', label:'半端1m', n:ss.qtyHalfM||0, unit:'本', lenM:1 },
+    ], total:`合計 ${getSpiralTotalM(it.id).toFixed(1)}m` };
+  }
+  if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
+    const byLen = (flexiStock[it.id]||{byLen:{}}).byLen || {};
+    const parts = Object.entries(byLen).filter(([,c])=>c>0).sort(([a],[b])=>parseFloat(a)-parseFloat(b))
+      .map(([l,c])=>({ key:String(l), label:`${l}m`, n:c, unit:'本', lenM:parseFloat(l) }));
+    return { kind:'flexi', parts, total:`合計 ${getFlexiTotalM(it.id).toFixed(1)}m（${getFlexiTotalQty(it.id)}本）` };
+  }
+  if (hasAlumiHalf(it)) {
+    return { kind:'alumi', parts:[
+      { key:'full', label:'1本（定尺）', n:it.fullQty||0, unit:'本' },
+      { key:'half', label:'半端',       n:it.halfQty||0, unit:'本' },
+    ], total:`合計 ${it.qty}本` };
+  }
+  return { kind:'normal', parts:[{ key:'all', label:'在庫', n:it.qty||0, unit:it.unit||'' }], total:'' };
+}
+
+let movePickKey = null;
+function currentPickKey(kind) {
+  if (kind === 'spiral') return selectedLen;
+  if (kind === 'alumi')  return alumiKind;
+  if (kind === 'flexi') {
+    const sel = document.getElementById('flexiLenSelect');
+    const ci  = document.getElementById('flexiLenCustomInput');
+    const v = (sel.style.display==='none' || sel.value==='custom') ? ci.value : sel.value;
+    return v ? String(parseFloat(v)) : null;
+  }
+  return null;
+}
+
 function renderMoveStockInfo(itemId) {
   const box = document.getElementById('moveStockInfo');
   if (!box) return;
   const it = itemId == null ? null : getAllItems().find(x=>x.id==itemId);
-  if (!it) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  const chip = (label, n, unit) => `<span class="msi-chip${n>0?'':' zero'}">${label} ${n}${unit}</span>`;
-  let chips = '', total = '';
-  if (it.group === 'spiral') {
-    const ss = spiralStock[it.id] || {};
-    chips = chip('2m ×', ss.qty2m||0, '本') + chip('4m ×', ss.qty4m||0, '本') + chip('半端1m ×', ss.qtyHalfM||0, '本');
-    total = `合計 ${getSpiralTotalM(it.id).toFixed(1)}m`;
-  } else if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
-    const byLen = (flexiStock[it.id]||{byLen:{}}).byLen || {};
-    const ent = Object.entries(byLen).filter(([,c])=>c>0).sort(([a],[b])=>parseFloat(a)-parseFloat(b));
-    chips = ent.length ? ent.map(([l,c])=>chip(`${l}m ×`, c, '本')).join('') : '<span class="msi-chip zero">在庫なし</span>';
-    total = `合計 ${getFlexiTotalM(it.id).toFixed(1)}m（${getFlexiTotalQty(it.id)}本）`;
-  } else if (hasAlumiHalf(it)) {
-    chips = chip('1本（定尺）', it.fullQty||0, '本') + chip('半端', it.halfQty||0, '本');
-    total = `合計 ${it.qty}本`;
-  } else {
-    chips = chip('在庫', it.qty||0, it.unit||'');
+  const showPickUI = (on) => {
+    const set = (id, show) => { const el = document.getElementById(id); if (el) el.style.display = show ? '' : 'none'; };
+    set('spiralLenField', !on);
+    set('flexiLenField',  !on);
+    if (it && hasAlumiHalf(it) && !isSpiral(it.id) && !isFlexiLen(it.id)) set('alumiKindBlock', !on);
+  };
+  if (!it) { box.style.display = 'none'; box.innerHTML = ''; showPickUI(false); return; }
+  const sp = stockParts(it);
+  const pickMode = moveType === 'out' && sp.kind !== 'normal';
+  showPickUI(pickMode);
+
+  if (!pickMode) {
+    const chips = sp.parts.length
+      ? sp.parts.map(p=>`<span class="msi-chip${p.n>0?'':' zero'}">${p.label} ${sp.kind==='normal'?'':'× '}${p.n}${p.unit}</span>`).join('')
+      : '<span class="msi-chip zero">在庫なし</span>';
+    box.innerHTML = `<div class="msi-title">現在の在庫</div><div class="msi-row">${chips}</div>${sp.total?`<div class="msi-total">${sp.total}</div>`:''}`;
+    box.style.display = '';
+    return;
   }
-  box.innerHTML = `<div class="msi-title">現在の在庫</div><div class="msi-row">${chips}</div>${total?`<div class="msi-total">${total}</div>`:''}`;
+
+  // 出庫：内訳から選ぶ
+  let key = currentPickKey(sp.kind);
+  const avail = sp.parts.filter(p=>p.n>0);
+  if (!avail.some(p=>p.key===key)) key = avail.length ? avail[0].key : null;
+  if (key) applyPick(sp.kind, key, false);
+  movePickKey = key;
+  const chips = sp.parts.length
+    ? sp.parts.map(p=>`<span class="msi-chip msi-pick${p.n>0?'':' zero'}${p.key===key?' sel':''}"${p.n>0?` onclick="pickMovePart('${sp.kind}','${p.key}')"`:''}>${p.label} × ${p.n}${p.unit}</span>`).join('')
+    : '<span class="msi-chip zero">在庫なし</span>';
+  box.innerHTML = `<div class="msi-title">どれを出しますか？（タップで選択）</div><div class="msi-row">${chips}</div>
+    ${sp.total?`<div class="msi-total">${sp.total}</div>`:''}<div class="msi-after" id="msiAfter"></div>`;
   box.style.display = '';
+  updatePickAfter();
+}
+
+function applyPick(kind, key, render) {
+  if (kind === 'spiral') setLen(key);
+  else if (kind === 'alumi') setAlumiKind(key);
+  else if (kind === 'flexi') {
+    const sel = document.getElementById('flexiLenSelect');
+    const ci  = document.getElementById('flexiLenCustomInput');
+    if (sel.style.display === 'none') { ci.value = key; }
+    else if ([...sel.options].some(o=>o.value===key)) { sel.value = key; ci.value = ''; }
+    else { sel.value = 'custom'; ci.value = key; }
+    updateFlexiSummary();
+  }
+  if (render) {
+    const v = document.getElementById('moveItem').value;
+    renderMoveStockInfo(parseFloat(v));
+  }
+}
+function pickMovePart(kind, key) { applyPick(kind, key, true); }
+
+function updatePickAfter() {
+  const el = document.getElementById('msiAfter');
+  if (!el || moveType !== 'out') return;
+  const v = document.getElementById('moveItem').value;
+  const it = getAllItems().find(x=>x.id==parseFloat(v));
+  if (!it) { el.textContent=''; return; }
+  const sp = stockParts(it);
+  const p = sp.parts.find(x=>x.key===movePickKey);
+  if (!p) { el.textContent = '出せる在庫がありません'; return; }
+  const qid = sp.kind==='spiral' ? 'moveQty' : sp.kind==='flexi' ? 'flexiQty' : 'moveQtyNormal';
+  const q = parseInt(document.getElementById(qid).value)||0;
+  const after = p.n - q;
+  el.textContent = after < 0 ? `⚠ 在庫が${-after}${p.unit}足りません` : `→ 出庫後 ${p.label} × ${after}${p.unit}`;
+  el.style.color = after < 0 ? 'var(--red)' : '';
 }
 
 function onMoveItemChange() {
+  _onMoveItemChangeCore();
   const val = document.getElementById('moveItem').value;
   renderMoveStockInfo(val && val !== '__new__' ? parseFloat(val) : null);
+}
+function _onMoveItemChangeCore() {
+  const val = document.getElementById('moveItem').value;
   const isNew = val === '__new__';
   document.getElementById('newItemInlineBlock').style.display = isNew ? '' : 'none';
 
