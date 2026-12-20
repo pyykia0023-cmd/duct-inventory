@@ -1161,34 +1161,47 @@ function extractAngle(name) {
   return 2;
 }
 
-// グループ内の品目をソート
+// 材質：材質欄が亜鉛（未設定）でも、品名の頭に SUS・塩ビ・ガルバ があればそちらを使う
+function materialOf(it) {
+  const m = (it.name||'').match(/^\s*(塩ビ|SUS|ガルバ)/);
+  if (it.material && it.material !== '亜鉛') return it.material;
+  return m ? m[1] : '亜鉛';
+}
+// 品名の φ サイズを順に取り出す（主サイズ → 2番目 …）
+function extractSizes(name) {
+  return [...(name||'').matchAll(/φ\s*(\d+)/g)].map(m => parseInt(m[1]));
+}
+function extractR(name) {
+  const m = (name||'').match(/(\d(?:\.\d)?)R(?![A-Za-z])/);
+  return m ? parseFloat(m[1]) : 0;
+}
+function connRank(name) { return /FG/.test(name||'') ? 2 : /SP/.test(name||'') ? 1 : 0; }
+
+// グループ内の品目をソート：(エルボは角度) → 材質（亜鉛→ガルバ→SUS→塩ビ）→ 主サイズ → 2番目以降のサイズ → R → SP/FG → 品名
 function sortItems(items) {
   return [...items].sort((a, b) => {
-    // エルボは角度優先（90°/45°グループ内でサイズ順）
     if ((a.group === 'elbow90' || a.group === 'elbow45') &&
         (b.group === 'elbow90' || b.group === 'elbow45')) {
       const angleDiff = extractAngle(a.name) - extractAngle(b.name);
       if (angleDiff !== 0) return angleDiff;
     }
-    // 材質順
-    const matA = MATERIAL_ORDER[a.material] ?? 0;
-    const matB = MATERIAL_ORDER[b.material] ?? 0;
+    const matA = MATERIAL_ORDER[materialOf(a)] ?? 0;
+    const matB = MATERIAL_ORDER[materialOf(b)] ?? 0;
     if (matA !== matB) return matA - matB;
-    // サイズ昇順
-    return extractSize(a.name) - extractSize(b.name);
+    const sa = extractSizes(a.name), sb = extractSizes(b.name);
+    for (let i = 0; i < Math.max(sa.length, sb.length, 1); i++) {
+      const x = sa[i] ?? (i === 0 ? 9999 : 0), y = sb[i] ?? (i === 0 ? 9999 : 0);
+      if (x !== y) return x - y;
+    }
+    const rd = extractR(a.name) - extractR(b.name); if (rd) return rd;
+    const cd = connRank(a.name) - connRank(b.name); if (cd) return cd;
+    return (a.name||'').localeCompare(b.name||'', 'ja');
   });
 }
 
 function getOrderedItems() {
-  const all = getAllItemsRaw();
-  // ドラッグで並び替えた場合はそちら優先
-  if (itemOrder.length) {
-    const ordered = itemOrder.map(id => all.find(it=>it.id===id)).filter(Boolean);
-    const rest = sortItems(all.filter(it=>!itemOrder.includes(it.id)));
-    return [...ordered, ...rest];
-  }
-  // デフォルトは自動ソート
-  return sortItems(all);
+  // 品目は常に自動で並べる（ドラッグの並び順は使わない）
+  return sortItems(getAllItemsRaw());
 }
 
 // アルミフレキ（定尺＋半端を本数で管理）
@@ -1478,14 +1491,8 @@ function cardHTML(it, g) {
       <div class="qty">${it.qty}<span class="qty-unit">${it.unit}</span></div>
       <div><span class="status-dot" style="background:${s.color}"></span><span class="status-label" style="color:${s.color}">${s.label}</span></div>`;
   }
-  return `<div class="item-card" draggable="true" data-id="${it.id}"
-    ondragstart="onItemDragStart(event,${it.id})"
-    ondragover="onItemDragOver(event)"
-    ondragleave="onItemDragLeave(event)"
-    ondrop="onItemDrop(event,${it.id})"
-    ondragend="onItemDragEnd(event)"
+  return `<div class="item-card" data-id="${it.id}"
     style="border-left:3px solid ${g.color}">
-    <div class="drag-handle" onclick="event.stopPropagation()">⠿</div>
     <div class="item-icon" style="background:${g.color}22" onclick="showDetail(${it.id},${!!it.fixed})">${g.icon}</div>
     <div class="item-info" onclick="showDetail(${it.id},${!!it.fixed})">
       <div class="item-name">${it.name}${materialBadge(it.material)}</div>
