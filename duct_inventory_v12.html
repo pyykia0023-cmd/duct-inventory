@@ -756,6 +756,15 @@ canvas.inv-chart{width:100%;border-radius:6px;}
   </div>
 
   <div class="form-card">
+    <h2>📋 価格表から品目を追加</h2>
+    <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">
+      価格表にあって、まだ登録していない品目を一覧から選んで追加します。<br>
+      在庫0で追加されるので、数量は入庫で入れてください。
+    </p>
+    <button class="submit-btn" style="background:#0ea5e9;" onclick="showCatalogModal()">未登録の品目を見る</button>
+  </div>
+
+  <div class="form-card">
     <h2>🧹 品目名をそろえる</h2>
     <p style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.7;">
       材質を品名の頭に付け、「150φ」→「φ150」、余分な空白を直します。<br>
@@ -975,6 +984,11 @@ canvas.inv-chart{width:100%;border-radius:6px;}
 <!-- 詳細モーダル -->
 <div class="modal-overlay" id="detailModal" onclick="closeModal('detailModal',event)">
   <div class="modal" id="detailContent"></div>
+</div>
+
+<!-- 価格表から品目を追加モーダル -->
+<div class="modal-overlay" id="catalogModal" onclick="closeModal('catalogModal',event)">
+  <div class="modal" id="catalogContent"></div>
 </div>
 
 <!-- 品目名をそろえるモーダル -->
@@ -1461,7 +1475,12 @@ function hideUndoToast() {
 }
 document.addEventListener('DOMContentLoaded', updateUndoBtn);
 
+// 在庫0のまま追加して、まだ一度も入出庫していない品目（欠品・在庫不足には数えない）
+function isUnstocked(it) {
+  return !!it.neverStocked && it.qty <= 0 && !history.some(h => h.itemId === it.id);
+}
 function statusColor(it) {
+  if (isUnstocked(it))    return { color:'#8b90a8', label:'在庫なし' };
   if (it.qty <= 0)        return { color:'#ef4444', label:'欠品' };
   if (it.qty < it.minQty) return { color:'#eab308', label:'残少' };
   return                         { color:'#22c55e', label:'正常' };
@@ -1515,7 +1534,7 @@ function renderList() {
   });
 
   const alerts = allItems.filter(it=>it.qty>0 && it.qty<it.minQty);
-  const outOfStock = allItems.filter(it=>it.qty<=0);
+  const outOfStock = allItems.filter(it=>it.qty<=0 && !isUnstocked(it));
   let alertHTML = '';
   if (outOfStock.length) alertHTML += `<div class="alert-bar">🔴 欠品: ${outOfStock.slice(0,3).map(a=>a.name).join('、')}${outOfStock.length>3?` 他${outOfStock.length-3}件`:''}</div>`;
   if (alerts.length)     alertHTML += `<div class="alert-bar">⚠️ 在庫少: ${alerts.slice(0,3).map(a=>a.name).join('、')}${alerts.length>3?` 他${alerts.length-3}件`:''}</div>`;
@@ -2466,6 +2485,340 @@ function maybeAskTidy() {
   setTimeout(showTidyModal, 600);
 }
 
+// ══════════════════════════════════════════════
+//  価格表から品目を追加（2026-04-19 の価格表2つから。φ300以下・亜鉛と副資材）
+// ══════════════════════════════════════════════
+// サイズ違い：[カテゴリID, 品名の頭, 品番の頭, 単位, φサイズ, 品名の後ろ, フレキ種別]
+const CATALOG_SIZES = [
+  ['spiral',      'スパイラルダクト',      'SD',      '本', [175,275]],
+  ['spiral',      'スパイラルダクト 0.8t', 'SD-0.8t', '本', [100,175,225,275,300]],
+  ['elbow90',     'エルボ 90°',            'EL90',    '個', [75,275]],
+  ['elbow45',     'エルボ 45°',            'EL45',    '個', [275]],
+  ['nipple',      'ニップル',              'NP',      '個', [225,275]],
+  ['collar',      'カラー',                'CL',      '個', [125,175,225,250,275,300]],
+  ['cap',         'キャップ',              'CP',      '個', [100,150], 'SP'],
+  ['cap',         'キャップ',              'CP',      '個', [200]],
+  ['flange',      'プレスフランジ',        'PF',      '枚', [75,100,175,225,275]],
+  ['steel_16t',   '1.6t',                  'ST16',    '個', [100,125,150,175,225,250,275,300], '300L'],
+  ['damper',      'VD',                    'VD',      '台', [125,175,225,275,300]],
+  ['damper',      'FD',                    'FD',      '台', [100,125,175,225,275,300]],
+  ['flexi_hoton', '保温フレキ',            'hoton',   '本', [125,275], '', 'hoton'],
+  ['flexi_deck',  'デックフレキ',          'deck',    '本', [50,225,275], '', 'deck'],
+  ['flexi_alumi', 'アルミフレキ',          'alumi',   '本', [75,175,225,275], '', 'alumi'],
+  ['flexi_tairon','タイロンフレキ',        'tairon',  '本', [150,175,225,250,275,300], '', 'tairon'],
+  ['flexi_tairon','タイロンシャッター',    'shutter', '個', [200], '', 'shutter'],
+  ['flexi_other', '鉄フレキ',              'tetsu',   '本', [100,175,225,250,275,300]],
+  ['band',        '吊りバンド',            'BD-H',    '個', [225,275]],
+  ['band',        'Uバンド',               'BD-U',    '個', [75,225,275]],
+  ['band',        '2点吊りバンド',         'BD-2H',   '個', [75]],
+  ['canvas',      'ガラスクロス',          'CV-GLS',  '個', [100,150,250,300]],
+  ['canvas',      'ナイロン',              'CV-NYL',  '個', [100,150,200,250]],
+];
+// 品名をそのまま使うもの：[見出し, カテゴリID, 単位, 品名（1行1品目）]
+const CATALOG_NAMES = [
+  ['R管', 'r_pipe', '個', `
+R管 φ250×φ200
+R管 φ250 SP×φ200`],
+  ['分岐管', 'branch', '個', `
+ピンキー φ125×φ100
+ピンキー φ150×φ100
+ピンキー φ200×φ100
+ピンキー φ200×φ125
+ピンキー φ250×φ150
+ピンキー φ300×φ150`],
+  ['コーナー・クリップ', 'sub', '個', `
+シャープコーナー シノ穴付 1.6T Bタイプ
+塩ビ シャープコーナー シノ穴 1.6T
+ガルバ シャープコーナー シノ穴 1.6T
+SUS シャープコーナー 1.2T
+スーパーダイマ シャープコーナー シノ穴付 1.6T
+Lクリップ（補強付）1.0T×150（大）
+ハンドクリッパー（下フック式）
+ハンドクリッパー（ゴム無し）
+ワンタッチFG（R）D
+SUS ワンタッチFG（R）`],
+  ['ハンガーアングル', 'hanger', '本', `
+ハンガーアングル 両穴 LW-40 2500
+ハンガーアングル 片穴 LS-40 2500`],
+  ['全ネジ', 'hanger', '本', `
+ユニクロ 全ネジ 3/8×2000
+ドブメッキ 全ネジ 3/8×2000
+SUS 全ネジ 3/8×2000
+ユニクロ 全ネジ W3/8×250
+SUS 全ネジ 3/8×320`],
+  ['アンカー', 'hanger', '個', `
+ユニコンアンカー UC-3030B
+QCアンカー QC-30
+QCアンカー QC-30S`],
+  ['ボルト', 'sub', '個', `
+ユニクロ ボルト M8×20
+ユニクロ ボルト M8×25
+SUS ボルト M8×20
+ドブメッキ ボルト M8×20
+ユニクロ ボルト M10×25
+SUS ボルト 3/8×35`],
+  ['ボルト', 'sub', '箱', `
+ユニクロ ボルト W3/8×35（箱）`],
+  ['ナット', 'sub', '個', `
+ユニクロ ナット M8
+ユニクロ ナット 3/8
+SUS ナット M8
+SUS ナット 3/8
+ドブメッキ ナット M8
+ドブメッキ ナット 3/8
+ユニクロ 袋ナット 3/8
+SUS 袋ナット 3/8
+SUS ナット M12`],
+  ['ワッシャー', 'sub', '枚', `
+ユニクロ 丸ワッシャー 3/8×φ25 1.6T
+SUS 丸ワッシャー 3/8×φ25
+ドブメッキ 丸ワッシャー 3/8×φ25 1.6T
+タイロットワッシャー 3/8
+SUS タイロットワッシャー 3/8
+ユニクロ スプリングワッシャー W3/8
+ユニクロ テーパーワッシャー 3/8
+SUS ワッシャー M12
+SUS スプリングワッシャー 3/8
+SUS テラー 3/8×φ75`],
+  ['ビス・リベット', 'sub', '個', `
+ユニクロ アナツキナベドリルネジ ST4.2×13
+ユニクロ アナツキナベドリルネジ ST4.2×16
+ユニクロ アナツキナベドリルネジ ST4.2×19
+SUS アナツキナベドリルネジ ST4.2×13
+SUS アナツキナベドリルネジ ST4.2×16
+SUS アナツキナベドリルネジ ST4.2×19
+ユニクロ HEXビス（六角）6×19
+シンワッシャー M4×13 座金付
+シンワッシャー M4×16 座金付
+メッキ平リベット 4.5×8
+メッキなまし平リベット 4.5×10
+SUS 平リベット 4.5×10
+SUS FRX（ナベ頭）SPP4213 4×13
+SUS FRX（ナベ頭）SPP4216 4×16
+SUS FRX（シンワッシャー）STP4216 4×16`],
+  ['吊り金具', 'hanger', '個', `
+ハンガーピース 1.6T
+SUS ハンガーピース 1.5T
+振止金具 NF-1 3/8 ユニクロ 本体のみ
+LG吊金具 3/82型 ユニクロ
+スーパーつよし君 H-4N ユニクロ
+スーパーつよし君 FHB-4N ユニクロ
+L型ブラケット 片面釘穴 L-40SP L-6 600×300 ユニクロ
+L型ブラケット 両面釘穴 L-40WP L-6 600×300 ユニクロ
+ハンガーレール用座金
+ハンガーレール用端部キャップ 40×40用 白
+PSプレート
+角パイプ用吊りボルト支持金具 GSP75S-W3
+耐震フック FTHII 1012
+耐震フック FTHII 1020
+万能ブラケット 両穴 40WP 510×300 ユニクロ
+SUS 振れ止め金具 S-DYF1-W3`],
+  ['吊り金具', 'hanger', '本', `
+ハンガーレール 40×40×4m`],
+  ['吊り金具', 'hanger', '組', `
+ネグロス ガッチリロック DYRP2-W3（組）
+クロスロックボルト 固定式キット FL-VS（セット）`],
+  ['ワイヤー', 'hanger', '巻', `
+SUS ワイヤーロープ 3.0mm×10m CWS-3S10`],
+  ['ワイヤー', 'hanger', '袋', `
+SUS ワイヤークリップ 3mm用 TWC-3（2個入）`],
+  ['ワイヤー', 'hanger', '箱', `
+リーズロック 2.5-3.0mm IYP-30R（20個入）`],
+  ['点検口', 'sub', '台', `
+点検口 外開 FAD-7 300×300
+点検口 内開 FAD-8 300×300
+点検口 外開 FAD-9 350×350
+点検口 内開 FAD-10 350×350
+点検口 外開 FAD-11 400×400
+点検口 内開 FAD-12 400×400
+点検口 外開 FAD-17 250×310
+点検口 内開 FAD-18 250×310
+点検口 外開 FAD-19 450×450
+点検口 内開 FAD-20 450×450
+点検口 外開 FAD-21 360×510
+点検口 内開 FAD-22 360×510
+点検口 外開 FAD-23 410×560
+点検口 内開 FAD-24 410×560
+点検口 外開 FAD-25 450×600
+点検口 内開 FAD-26 450×600
+点検口 外開 FAD-27 500×500
+点検口 内開 FAD-28 500×500
+点検口 外開 FAD-29 600×600
+点検口 内開 FAD-30 600×600
+点検口 外開 FAD-31 510×710
+点検口 内開 FAD-32 510×710
+ボンデ 点検口 Sタイプ（ダクト型）S-5`],
+  ['風量測定口', 'sub', '個', `
+風量測定口（ダクトアイ）DE-25Ⅱ
+直立型風量測定口（ダクトアイ）DE-25SⅡ
+SUS 風量測定口（ダクトアイ）DE-25
+風量測定口（ダクトアイ）DE-50Ⅱ
+直立型風量測定口（ダクトアイ）DE-50SⅡ
+SUS 直立型風量測定口（ダクトアイ）DE-50SⅡ
+風量測定口（ダクトアイ）アダプターⅡ
+SUS 風量測定口（ダクトアイ）アダプターⅡ
+メッキ ピーコックⅠ型
+メッキ ピーコックⅢ型`],
+  ['板バンド・締めバンド', 'sub', '個', `
+板バンド（小）
+板バンド（中）
+板バンド（大）
+SUS 板バンド φ200用
+SUS 板バンド φ300用
+ワンウェイバンド φ175-250
+ワンウェイバンド φ275-400
+ワンウェイバンド 本体のみ`],
+  ['穴あき吊バンド・巻物', 'sub', '巻', `
+穴あき吊バンド B6-30C
+SUS 穴あき吊バンド B6-30CS
+穴あき吊バンド 0.6T×30M（波形）
+ハイホース用ワイドバンド WB-50 1.0×50×50M
+スチール締めバンド 0.4t×13×100m`],
+  ['シール・コーク', 'sub', '本', `
+ボンド変成シリコンコーク 333ML ライトグレー
+ボンド防カビ ハイパーコーク 330ML ライトグレー
+FKダクトシーラー FKD180 180ML
+アーケシール 変成シリコン S-200`],
+  ['ガスケット', 'sub', '巻', `
+FGK-103 エスコガスケット 5×15×10M EP15
+FGK-109 アクティブガスケット 5×15×10M AG-14
+FGK-201 サンシールガスケット 5×15×10M AS-87
+FGK-201 サンシールリボンガスケット 4×30×15M AS-87
+FGK-302 ブチルゴム系ガスケット 3×10×10M
+FGK-302 ブチルゴム系ガスケット 5×10×10M
+FGK-302 ブチルゴム系ガスケット 3×15×10M
+FGK-302 ブチルゴム系ガスケット 5×15×10M
+塩ビ スポンジ HFT2520PB06-15W 4.8t×15×14.9m`],
+  ['テープ', 'sub', '巻', `
+インターテープ 48×25M D610
+インターテープ 48×25×50M NO.4100
+養生テープ 50×25 550×25M
+アルミテープ 50mm×50M
+防食テープ #153 0.4t×50mm×10m シルバー`],
+  ['スプレー', 'sub', '本', `
+ラッカースプレー（黒）
+ラッカースプレー（白）`],
+  ['フロアダクト', 'sub', '個', `
+フロアダクト FL-C
+フロアダクト FL-D`],
+];
+// 登録済みの品目と同じ物かもしれないもの（画面で注意を出す）
+const CATALOG_HINTS = {
+  'ハンガーアングル 片穴 LS-40 2500': '穴あきアングル(片穴)',
+  'アルミテープ 50mm×50M': 'ダクトテープ・シールテープ',
+  'インターテープ 48×25M D610': 'ダクトテープ・シールテープ',
+  'インターテープ 48×25×50M NO.4100': 'ダクトテープ・シールテープ',
+};
+// 端末ごとに作られたカテゴリはIDが違うので、名前でも探す
+const CATALOG_GROUPS = {
+  flange: { label:'フランジ',   icon:'⚙️', color:'#64748b' },
+  canvas: { label:'キャンバス', icon:'🧵', color:'#84cc16' },
+};
+function catalogGroupId(gid) {
+  const def = CATALOG_GROUPS[gid]; if (!def) return gid;
+  const g = getGroups().find(x => x.id === gid) || getGroups().find(x => x.label === def.label);
+  return g ? g.id : gid;
+}
+function catalogAll() {
+  const out = [];
+  const add = (head, gid, name, code, unit, flexiType) => {
+    const group = catalogGroupId(gid);
+    const material = materialOf({ name });
+    out.push({ key: out.length, head, gid, group, material, code, unit, flexiType, name: tidyName({ name, group, material }) });
+  };
+  CATALOG_SIZES.forEach(([gid, pre, code, unit, sizes, post, ft]) => {
+    const head = CATALOG_GROUPS[gid] ? CATALOG_GROUPS[gid].label : groupById(gid).label;
+    sizes.forEach(s => add(head, gid, `${pre} φ${s}${post ? ' ' + post : ''}`, `${code}-${s}${post ? '-' + post : ''}`, unit, ft));
+  });
+  CATALOG_NAMES.forEach(([head, gid, unit, names]) =>
+    names.trim().split('\n').forEach(n => add(head, gid, n, '', unit)));
+  return out;
+}
+// まだ登録していない候補だけを返す（表記ゆれを直した名前で比べる）
+function catalogMissing() {
+  const have = new Set(customItems.map(it => normName(nameWithMaterial({ ...it, name: tidyName(it) }))));
+  return catalogAll().filter(c => !have.has(normName(c.name)));
+}
+let catalogPicked = new Set();
+function showCatalogModal() {
+  catalogPicked = new Set();
+  const list = catalogMissing(), done = catalogAll().length - list.length;
+  const heads = [...new Set(list.map(c => c.head))];
+  const sections = heads.map((h, i) => {
+    const its = list.filter(c => c.head === h);
+    return `<details class="cat-sec" data-sec="${i}" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">
+      <summary style="padding:12px;cursor:pointer;font-size:14px;font-weight:700;">${escHTML(h)}
+        <span style="font-weight:400;font-size:12px;color:var(--text2);">${its.length}件</span>
+        <span class="cat-n" style="font-weight:700;font-size:12px;color:#0ea5e9;"></span></summary>
+      <div style="padding:0 12px 8px;">
+        <div style="display:flex;gap:8px;margin-bottom:4px;">
+          <button class="btn btn-ghost" style="flex:1;padding:6px;font-size:12px;" onclick="pickCatalogSec(${i},true)">この種類をすべて選ぶ</button>
+          <button class="btn btn-ghost" style="flex:1;padding:6px;font-size:12px;" onclick="pickCatalogSec(${i},false)">外す</button>
+        </div>
+        ${its.map(c => `<label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);cursor:pointer;font-size:14px;">
+          <input type="checkbox" class="cat-chk" value="${c.key}" onchange="pickCatalog(this)" style="width:22px;height:22px;flex-shrink:0;">
+          <span>${escHTML(c.name)}${CATALOG_HINTS[c.name] ? `<br><span style="font-size:11px;color:#eab308;">⚠ 「${escHTML(CATALOG_HINTS[c.name])}」と同じ物なら追加不要です</span>` : ''}</span></label>`).join('')}
+      </div></details>`;
+  }).join('');
+  document.getElementById('catalogContent').innerHTML = `
+    <div class="modal-handle"></div>
+    <h2>📋 価格表から品目を追加</h2>
+    ${list.length ? `
+      <p style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:8px;">
+        種類を開いて、要る品目にチェックを付けてください。在庫0で追加されます。${done ? `<br>登録済みの${done}件は除いてあります。` : ''}</p>
+      <div style="max-height:50vh;overflow:auto;margin-bottom:12px;">${sections}</div>
+      <button class="submit-btn" id="catalogApplyBtn" style="background:#0ea5e9;" onclick="applyCatalog()"></button>`
+    : `<p style="font-size:13px;color:var(--text2);margin-bottom:12px;">価格表の品目はすべて登録済みです ✅</p>`}
+    <button class="btn btn-ghost" style="width:100%;margin-top:8px;" onclick="document.getElementById('catalogModal').classList.remove('show')">閉じる</button>`;
+  updateCatalogBtn();
+  document.getElementById('catalogModal').classList.add('show');
+}
+function pickCatalog(chk) {
+  if (chk.checked) catalogPicked.add(+chk.value); else catalogPicked.delete(+chk.value);
+  updateCatalogBtn();
+}
+function pickCatalogSec(i, on) {
+  document.querySelectorAll(`.cat-sec[data-sec="${i}"] .cat-chk`).forEach(c => {
+    c.checked = on;
+    if (on) catalogPicked.add(+c.value); else catalogPicked.delete(+c.value);
+  });
+  updateCatalogBtn();
+}
+function updateCatalogBtn() {
+  document.querySelectorAll('.cat-sec').forEach(s => {
+    const n = s.querySelectorAll('.cat-chk:checked').length;
+    s.querySelector('.cat-n').textContent = n ? `／${n}件選択中` : '';
+  });
+  const b = document.getElementById('catalogApplyBtn'); if (!b) return;
+  const n = catalogPicked.size;
+  b.textContent = n ? `チェックした${n}件を追加` : '追加する品目を選んでください';
+  b.disabled = !n; b.style.opacity = n ? '' : '.5';
+}
+async function applyCatalog() {
+  const btn = document.getElementById('catalogApplyBtn');
+  if (!catalogPicked.size || btn.disabled) return;
+  btn.disabled = true;
+  try { await saveSnapshot('pre', '価格表から追加する前'); } catch (e) {
+    if (!confirm('今の状態を退避できませんでした。\nこのまま追加しますか？')) { btn.disabled = false; return; }
+  }
+  const picks = catalogMissing().filter(c => catalogPicked.has(c.key));
+  const snap = takeSnap();
+  const used = new Set(customItems.map(it => it.id));
+  picks.forEach(c => {
+    if (!getGroups().some(g => g.id === c.group)) customGroups.push({ id: c.group, ...CATALOG_GROUPS[c.gid] });
+    let id; do { id = Date.now() + Math.floor(Math.random() * 1e9); } while (used.has(id));
+    used.add(id);
+    customItems.push({ id, group: c.group, name: c.name, code: c.code, material: c.material, unit: c.unit,
+      qty: 0, minQty: c.group === 'spiral' ? 5 : 3, fixed: false, neverStocked: true,
+      ...(c.flexiType ? { flexiType: c.flexiType } : {}) });
+  });
+  save();
+  document.getElementById('catalogModal').classList.remove('show');
+  renderList();
+  try { populateMoveItems(); } catch(e) {}
+  pushUndo(snap, `価格表から${picks.length}件の品目を追加しました`);
+}
+
 // まとめ先の候補：同じカテゴリ・同じ在庫の持ち方の品目（同じ名前を先頭に）
 function mergeTargets(src) {
   const key = sameNameKey(src);
@@ -3266,7 +3619,7 @@ function clearAllHistory() {
 // ══════════════════════════════════════════════
 function renderSummary() {
   const allItems=getAllItems();
-  const total=allItems.length, low=allItems.filter(it=>it.qty<it.minQty).length;
+  const total=allItems.length, low=allItems.filter(it=>it.qty<it.minQty && !isUnstocked(it)).length;
   const today=ymd(new Date());
   const inT=history.filter(h=>h.date===today&&h.type==='in').reduce((a,b)=>a+b.qty,0);
   const outT=history.filter(h=>h.date===today&&h.type==='out').reduce((a,b)=>a+b.qty,0);
@@ -3720,7 +4073,7 @@ function buildStockSummaryForAI() {
     } else {
       stock = `${it.qty}${it.unit} (最小:${it.minQty}${it.unit})`;
     }
-    const status = it.qty<=0?'欠品':it.qty<it.minQty?'残少':'正常';
+    const status = isUnstocked(it)?'在庫なし':it.qty<=0?'欠品':it.qty<it.minQty?'残少':'正常';
     return `・${it.name} [${groupById(it.group).label}]: ${stock} [${status}]`;
   }).join('\n');
 }
@@ -3863,7 +4216,7 @@ function doExportExcel(items, dateVal) {
   }
 
   // ── シート4: 在庫不足リスト ──
-  const shortage = items.filter(it=>it.qty < it.minQty);
+  const shortage = items.filter(it=>it.qty < it.minQty && !isUnstocked(it));
   if (shortage.length) {
     const shHeader = [['在庫不足リスト','','','',''], [`棚卸日: ${dateVal}`,'','','',''], [],
       ['カテゴリ','品名','品番','在庫','最小在庫','不足数']];
