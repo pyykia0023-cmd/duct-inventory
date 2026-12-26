@@ -380,7 +380,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       </p>
       <input type="file" id="pasteFile" accept=".txt,.csv,text/plain,text/csv" style="display:none;" onchange="onPasteFileSelected(event)">
       <button class="submit-btn" style="margin-bottom:10px;background:#6366f1;" onclick="document.getElementById('pasteFile').click()">📎 シートを選んで読み込む</button>
-      <textarea id="pasteText" style="width:100%;min-height:150px;font-family:var(--mono);font-size:13px;" placeholder="#在庫登録 出庫 2026-12-20 現場:〇〇ビル&#10;エルボ 90° φ200 FG, 3&#10;スパイラルダクト φ150, 4m, 2&#10;アルミフレキ φ100, 半端, 1"></textarea>
+      <textarea id="pasteText" style="width:100%;min-height:150px;font-family:var(--mono);font-size:13px;" placeholder="#在庫登録 出庫 2026-12-20 伝票:D-001 現場:〇〇ビル&#10;エルボ 90° φ200 FG, 3&#10;スパイラルダクト φ150, 4m, 2&#10;アルミフレキ φ100, 半端, 1"></textarea>
       <button class="submit-btn" style="margin-top:8px;" onclick="parsePasteText()">🔍 読み込んで確認</button>
       <div id="pastePreview" style="margin-top:12px;scroll-margin-top:100px;"></div>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
@@ -2942,9 +2942,11 @@ function findItemByName(name) {
   const nn = normName(name);
   // 材質込みの名前で一致するものを優先し、なければ品名だけで一致するもの
   let exact = all.filter(it => normName(nameWithMaterial(it)) === nn);
-  if (!exact.length) exact = all.filter(it => normName(it.name) === nn);
+  // 品名は同じでも材質が違う品目（表記なし＝亜鉛）。似た品目として、確認してもらう
+  const matDiff = !exact.length;
+  if (matDiff) exact = all.filter(it => normName(it.name) === nn);
   if (exact.length > 1) return { it: exact[0], score: 0.9, dup: exact.length };
-  if (exact.length) return { it: exact[0], score: 1 };
+  if (exact.length) return { it: exact[0], score: matDiff ? 0.9 : 1 };
   const sz = extractSizes(name.normalize('NFKC').replace(/[Φø⌀∅Ø]/g,'φ')).join('-');
   const cr = connRank(name), mat = materialOf({ name: name.normalize('NFKC') });
   let best = null, bestScore = 0;
@@ -2986,16 +2988,26 @@ async function onPasteFileSelected(event) {
 // シートの中身を表す文字。同じシートの二重登録を見つけるために履歴に残す
 // （確認画面で数量を直しても、行の順番が違っても、同じシートなら同じになる）
 function sheetKey(h, rows) {
-  return [h.type, h.date, normName(h.note)].concat(
+  return [h.type, h.date, normName(h.note)].concat(h.slip ? ['伝票' + normSlip(h.slip)] : [],
     rows.map(r => [normName(r.name), r.len, r.qty].join(',')).sort()).join('|');
 }
-// 登録済みの履歴を探す。same: 同じシート / site: 同じ現場・日付の別シート
+function normSlip(t) { return (t||'').normalize('NFKC').replace(/\s/g,'').toLowerCase(); }
+// 履歴にその伝票番号があるか（手入力の備考に書いた番号も、区切りごとに見る）
+function hasSlip(x, slip) {
+  if (x.slip) return normSlip(x.slip) === slip;
+  return (x.note||'').normalize('NFKC').toLowerCase().split(/[\s、,:;()\[\]「」]+/).includes(slip);
+}
+// 登録済みの履歴を探す。same: 同じシート / slip: 同じ伝票番号 / site: 同じ現場・日付の別シート
 // 履歴を見るので、取り消せば警告も消え、バックアップの復元にもついてくる
 function findRegisteredSheet() {
   const same = history.filter(x => x.sheet && x.sheet === pasteHeader.sheet);
   if (same.length) return { kind: 'same', at: same[0].sheetAt, count: same.length };
+  const slip = normSlip(pasteHeader.slip);
+  const slips = slip ? history.filter(x => hasSlip(x, slip)) : [];
+  if (slips.length) return { kind: 'slip', at: slips[0].sheetAt, date: slips[0].date, type: slips[0].type, count: slips.length };
   const note = normName(pasteHeader.note);
-  const site = note ? history.filter(x => x.sheet && x.type === pasteHeader.type && x.date === pasteHeader.date && x.sheetNote === note) : [];
+  const site = note ? history.filter(x => x.sheet && x.type === pasteHeader.type && x.date === pasteHeader.date && x.sheetNote === note
+    && !(slip && x.slip)) : []; // 伝票番号が両方にあって違うなら、別の伝票
   return site.length ? { kind: 'site', at: site[0].sheetAt, count: site.length } : null;
 }
 function sheetAtLabel(at) {
@@ -3003,15 +3015,25 @@ function sheetAtLabel(at) {
   return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
 }
 
+// 登録済みの警告文
+function regMessage(reg) {
+  const when = reg.at ? sheetAtLabel(reg.at) : reg.date;
+  if (reg.kind === 'same') return `このシートは ${when} に登録済みです。もう一度登録すると、在庫が二重に変わります。`;
+  if (reg.kind === 'slip') return `同じ伝票番号「${pasteHeader.slip}」が履歴にあります（${when} ${reg.type==='in'?'入庫':'出庫'}・${reg.count}件）。二重に登録しないよう確認してください。`;
+  return `同じ現場・同じ日付のシートを ${when} に登録済みです（${reg.count}件）。作り直したシートなら、二重に登録しないよう確認してください。`;
+}
+
 let pasteRows = [], pasteHeader = {};
 function parsePasteText() {
   const text = document.getElementById('pasteText').value;
   const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
-  pasteHeader = { type: moveType || 'out', date: ymd(new Date()), note: '' };
+  pasteHeader = { type: moveType || 'out', date: ymd(new Date()), note: '', slip: '' };
   pasteRows = [];
   lines.forEach(line => {
     if (/^#/.test(line)) {
-      const h = line.normalize('NFKC');
+      let h = line.normalize('NFKC').replace(/[<>]/g, '');
+      const sl = h.match(/伝票(?:番号|No\.?)?\s*:\s*(\S+)/i);
+      if (sl) { pasteHeader.slip = sl[1]; h = h.replace(sl[0], ' '); }
       if (/入庫/.test(h)) pasteHeader.type = 'in';
       if (/出庫/.test(h)) pasteHeader.type = 'out';
       const d1 = h.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/), d2 = h.match(/(?:^|\s)(\d{1,2})\/(\d{1,2})(?:\s|$)/);
@@ -3024,46 +3046,59 @@ function parsePasteText() {
     const parts = line.split(/[,，、\t]/).map(x=>x.trim()).filter(Boolean);
     if (!parts.length) return;
     const name = parts[0];
-    let qty = null, len = '';
+    let qty = null, len = '', twoQty = false;
     parts.slice(1).forEach(p => {
       const q = p.normalize('NFKC');
       if (/^半端/.test(q)) len = 'half';
-      else if (/^(定尺|1本)$/.test(q)) len = 'full';
+      else if (/^定尺/.test(q)) len = 'full';
       else if (/^\d+(\.\d+)?\s*m$/i.test(q)) len = String(parseFloat(q));
-      else if (/^\d+(\.\d+)?\s*(本|個|枚|巻|箱|セット|set)?$/i.test(q)) qty = parseFloat(q);
+      else if (/^\d+(\.\d+)?\s*(本|個|枚|巻|箱|セット|set)?$/i.test(q)) { if (qty !== null) twoQty = true; qty = parseFloat(q); }
     });
+    if (twoQty) qty = null; // 数量が2つある行は、どちらか決められないので入れ直してもらう
     const f = findItemByName(name);
-    pasteRows.push({ src: line, name, qty: qty || 1, len, itemId: f.it ? f.it.id : '', score: f.score, dup: f.dup || 0, use: !!f.it && !f.dup });
+    pasteRows.push({ src: line, name, qty, len, itemId: f.it ? f.it.id : '', score: f.score, dup: f.dup || 0, ok: f.score === 1, skip: false });
   });
   pasteHeader.sheet = sheetKey(pasteHeader, pasteRows);
   renderPastePreview();
 }
 
+// スパイラル・アルミフレキの長さをそろえる。決められないものは空にする（勝手に2mや定尺にしない）
+function spiralLenOf(len) { return { '2':'2m', '2m':'2m', '4':'4m', '4m':'4m', '1':'half', 'half':'half' }[len] || ''; }
+function alumiLenOf(len) { return len === 'half' || len === 'full' ? len : ''; }
+
 function lenControlHTML(i, it, len) {
   if (!it) return '';
-  if (it.group === 'spiral') {
-    const v = len === 'half' || len === '1' ? 'half' : len === '4' ? '4m' : '2m';
-    return `<select onchange="pasteRows[${i}].len=this.value" style="width:auto;">
-      ${[['2m','2m'],['4m','4m'],['half','半端1m']].map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
-  }
+  const sel = (v, opts) => `<select onchange="pasteRows[${i}].len=this.value;updatePasteState()" style="width:auto;">
+      ${v ? '' : '<option value="">長さを選ぶ</option>'}${opts.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  if (it.group === 'spiral') return sel(spiralLenOf(len), [['2m','2m'],['4m','4m'],['half','半端1m']]);
   if (isFlexiGroup(it.group) && isFlexiLenMode(it)) {
-    return `<input type="number" step="0.1" min="0.1" value="${parseFloat(len)||''}" placeholder="長さm" style="width:70px;" oninput="pasteRows[${i}].len=this.value">`;
+    return `<input type="number" step="0.1" min="0.1" value="${parseFloat(len)||''}" placeholder="長さm" style="width:70px;" oninput="pasteRows[${i}].len=this.value;updatePasteState()">`;
   }
-  if (hasAlumiHalf(it)) {
-    const v = len === 'half' ? 'half' : 'full';
-    return `<select onchange="pasteRows[${i}].len=this.value" style="width:auto;">
-      <option value="full" ${v==='full'?'selected':''}>定尺</option><option value="half" ${v==='half'?'selected':''}>半端</option></select>`;
-  }
+  if (hasAlumiHalf(it)) return sel(alumiLenOf(len), [['full','定尺'],['half','半端']]);
   return '';
 }
+
+// 行がまだ確定していない理由（確定していれば null）
+function pasteRowIssue(r, it) {
+  if (r.skip) return null;
+  if (!it) return '品目が見つかりません。選ぶか「登録しない」を押してください';
+  if (!r.ok) return r.dup ? `同じ名前が${r.dup}つあります。品目を確認してください` : '似た品目を選んでいます。合っているか確認してください';
+  if (it.group === 'spiral' && !spiralLenOf(r.len)) return `長さ${r.len ? `「${r.len === 'full' ? '定尺' : r.len + 'm'}」は使えません。` : 'がありません。'}2m・4m・半端から選んでください`;
+  if (isFlexiGroup(it.group) && isFlexiLenMode(it) && !(parseFloat(r.len) > 0)) return '長さがありません。mで入れてください';
+  if (hasAlumiHalf(it) && !alumiLenOf(r.len)) return '定尺か半端を選んでください';
+  if (!(r.qty > 0)) return '数量を入れてください';
+  return null;
+}
+function setPasteRow(i, patch) { Object.assign(pasteRows[i], patch); renderPastePreview(); }
 
 function itemSelectHTML(i, selId) {
   const groups = getGroups();
   const all = getAllItems();
-  return `<select onchange="pasteRows[${i}].itemId=this.value?parseFloat(this.value):'';pasteRows[${i}].use=!!this.value;pasteRows[${i}].dup=0;pasteRows[${i}].score=1;renderPastePreview()" style="width:100%;font-size:13px;">
-    <option value="">── 品目を選ぶ（未登録ならスキップ） ──</option>
+  const dups = duplicateIdSet(); // 同名の品目は、見分けられるように在庫数も出す
+  return `<select onchange="setPasteRow(${i},{itemId:this.value?parseFloat(this.value):'',ok:!!this.value,dup:0,score:1})" style="width:100%;font-size:13px;">
+    <option value="">── 品目を選ぶ ──</option>
     ${groups.map(g => { const its = all.filter(x=>x.group===g.id); if (!its.length) return '';
-      return `<optgroup label="${g.icon} ${g.label}">${its.map(x=>`<option value="${x.id}" ${x.id==selId?'selected':''}>${nameWithMaterial(x)}</option>`).join('')}</optgroup>`; }).join('')}
+      return `<optgroup label="${g.icon} ${g.label}">${its.map(x=>`<option value="${x.id}" ${x.id==selId?'selected':''}>${nameWithMaterial(x)}${dups.has(x.id)?`（在庫${x.qty}）`:''}</option>`).join('')}</optgroup>`; }).join('')}
   </select>`;
 }
 
@@ -3072,40 +3107,58 @@ function renderPastePreview() {
   if (!pasteRows.length) { el.innerHTML = '<div style="color:var(--text2);font-size:12px;">登録する行が見つかりません</div>'; return; }
   const all = getAllItems();
   const h = pasteHeader;
-  const reg = findRegisteredSheet();
-  const regHTML = !reg ? '' : `<div style="border:1px solid ${reg.kind==='same'?'var(--red)':'#eab308'};color:${reg.kind==='same'?'var(--red)':'#eab308'};border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px;line-height:1.6;">${reg.kind==='same'
-      ? `⚠ このシートは ${sheetAtLabel(reg.at)} に登録済みです。もう一度登録すると、在庫が二重に変わります。`
-      : `⚠ 同じ現場・同じ日付のシートを ${sheetAtLabel(reg.at)} に登録済みです（${reg.count}件）。作り直したシートなら、二重に登録しないよう確認してください。`}</div>`;
-  el.innerHTML = `${regHTML}
+  const attr = t => escHTML(t||'').replace(/"/g,'&quot;');
+  el.innerHTML = `<div id="pasteReg"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
       <div class="type-btn ${h.type==='in'?'active-in':''}" style="flex:1;" onclick="pasteHeader.type='in';renderPastePreview()">⬆ 入庫</div>
       <div class="type-btn ${h.type==='out'?'active-out':''}" style="flex:1;" onclick="pasteHeader.type='out';renderPastePreview()">⬇ 出庫</div>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:10px;">
-      <input type="date" value="${h.date}" onchange="pasteHeader.date=this.value" style="flex:1;min-width:0;">
-      <input type="text" value="${(h.note||'').replace(/"/g,'&quot;')}" placeholder="現場名・備考" oninput="pasteHeader.note=this.value" style="flex:1.4;min-width:0;">
+    <div style="display:flex;gap:8px;margin-bottom:8px;">
+      <input type="date" value="${h.date}" onchange="pasteHeader.date=this.value;updatePasteState()" style="flex:1;min-width:0;">
+      <input type="text" value="${attr(h.slip)}" placeholder="伝票番号" oninput="pasteHeader.slip=this.value.replace(/[<>]/g,'').trim();updatePasteState()" style="flex:1;min-width:0;">
     </div>
+    <input type="text" value="${attr(h.note)}" placeholder="現場名・備考" oninput="pasteHeader.note=this.value.replace(/[<>]/g,'');updatePasteState()" style="width:100%;margin-bottom:10px;">
     ${pasteRows.map((r,i) => {
       const it = all.find(x=>x.id==r.itemId);
-      const warn = !it ? '<span style="color:var(--red);">⚠ 品目が見つかりません</span>'
-        : r.dup ? `<span style="color:#eab308;">⚠ 同じ名前が${r.dup}つあります。品目を選び直してください</span>`
-        : r.score < 1 ? '<span style="color:#eab308;">要確認（近い品目を選んでいます）</span>' : '<span style="color:var(--green);">✓ 一致</span>';
-      return `<div style="background:var(--surface2);border:1px solid ${!it?'var(--red)':r.score<1?'#eab308':'var(--border)'};border-radius:10px;padding:10px;margin-bottom:8px;${r.use?'':'opacity:.55;'}">
-        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--text2);margin-bottom:6px;">
-          <span>読み取り：${r.src.replace(/</g,'&lt;')}</span>
-          <label style="white-space:nowrap;"><input type="checkbox" ${r.use?'checked':''} ${it?'':'disabled'} onchange="pasteRows[${i}].use=this.checked;if(this.checked)pasteRows[${i}].dup=0;renderPastePreview()"> 登録</label>
+      const btn = (label, js, on) => `<button class="btn btn-ghost" style="flex:1;padding:8px 6px;font-size:12px;${on?'border-color:var(--accent);color:var(--accent2);':''}" onclick="${js}">${label}</button>`;
+      return `<div id="pasteRow-${i}" style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;scroll-margin-top:100px;">
+        <div style="font-size:11px;color:var(--text2);margin-bottom:6px;">読み取り：${escHTML(r.src)}</div>
+        <div style="${r.skip?'opacity:.45;pointer-events:none;':''}">
+          ${itemSelectHTML(i, r.itemId)}
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
+            ${lenControlHTML(i, it, r.len)}
+            <input type="number" min="1" value="${r.qty??''}" placeholder="数量" style="width:70px;" oninput="pasteRows[${i}].qty=parseFloat(this.value)||null;updatePasteState()">
+            <span style="font-size:12px;color:var(--text2);">${it ? (it.group==='spiral'||isFlexiLen(it.id)||hasAlumiHalf(it) ? '本' : (it.unit||'')) : ''}</span>
+          </div>
         </div>
-        ${itemSelectHTML(i, r.itemId)}
-        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
-          ${lenControlHTML(i, it, r.len)}
-          <input type="number" min="1" value="${r.qty}" style="width:70px;" oninput="pasteRows[${i}].qty=parseFloat(this.value)||0">
-          <span style="font-size:12px;color:var(--text2);">${it ? (it.group==='spiral'||isFlexiLen(it.id)||hasAlumiHalf(it) ? '本' : (it.unit||'')) : ''}</span>
-          <span style="font-size:11px;margin-left:auto;">${warn}</span>
+        <div id="pasteState-${i}" style="font-size:12px;line-height:1.5;margin-top:6px;"></div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          ${it && !r.ok && !r.skip ? btn('✓ この品目で合っている', `setPasteRow(${i},{ok:true})`, true) : ''}
+          ${r.skip ? btn('↩ 登録に戻す', `setPasteRow(${i},{skip:false})`) : btn('この行は登録しない', `setPasteRow(${i},{skip:true})`)}
         </div>
       </div>`; }).join('')}
-    <button class="submit-btn" style="background:${h.type==='in'?'var(--green)':'var(--red)'};" onclick="registerPasteRows()">
-      ${pasteRows.filter(r=>r.use&&r.itemId).length}件を${h.type==='in'?'入庫':'出庫'}登録
-    </button>`;
+    <button id="pasteSubmit" class="submit-btn" onclick="registerPasteRows()"></button>`;
+  updatePasteState();
+}
+
+// 警告・行の状態・登録ボタンだけを書き直す（入力中の欄はそのまま）
+function updatePasteState() {
+  const h = pasteHeader, all = getAllItems();
+  const reg = findRegisteredSheet();
+  const col = reg && reg.kind === 'site' ? '#eab308' : 'var(--red)';
+  document.getElementById('pasteReg').innerHTML = !reg ? '' :
+    `<div style="border:1px solid ${col};color:${col};border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px;line-height:1.6;">⚠ ${escHTML(regMessage(reg))}</div>`;
+  let open = 0;
+  pasteRows.forEach((r, i) => {
+    const issue = pasteRowIssue(r, all.find(x=>x.id==r.itemId));
+    if (issue) open++;
+    document.getElementById('pasteRow-'+i).style.borderColor = issue ? '#eab308' : 'var(--border)';
+    document.getElementById('pasteState-'+i).innerHTML = r.skip ? '<span style="color:var(--text2);">この行は登録しません</span>'
+      : issue ? `<span style="color:#eab308;">⚠ ${escHTML(issue)}</span>` : '<span style="color:var(--green);">✓ 確定</span>';
+  });
+  const n = pasteRows.filter(r=>!r.skip).length, b = document.getElementById('pasteSubmit');
+  b.textContent = open ? `⚠ 未確定が${open}件あります（押すとその行へ）` : `${n}件を${h.type==='in'?'入庫':'出庫'}登録`;
+  b.style.background = open || !n ? '#6b7280' : h.type==='in' ? 'var(--green)' : 'var(--red)';
 }
 
 // 1件の入出庫を反映（エラーなら文字列を返す）
@@ -3150,19 +3203,21 @@ function applyOneMove(it, type, qty, len, date, note) {
 }
 
 function registerPasteRows() {
-  const rows = pasteRows.filter(r=>r.use && r.itemId);
-  if (!rows.length) { alert('登録する行がありません'); return; }
   const h = pasteHeader, all = getAllItems();
+  // 1行でも未確定なら、全体を登録しない
+  const open = pasteRows.findIndex(r => pasteRowIssue(r, all.find(x=>x.id==r.itemId)));
+  if (open >= 0) { document.getElementById('pasteRow-'+open).scrollIntoView({ behavior:'smooth', block:'start' }); return; }
+  const rows = pasteRows.filter(r=>!r.skip);
+  if (!rows.length) { alert('登録する行がありません'); return; }
   const reg = findRegisteredSheet();
-  if (reg && !confirm(reg.kind === 'same'
-    ? `このシートは ${sheetAtLabel(reg.at)} に登録済みです。\nもう一度登録すると、在庫が二重に変わります。\n\nそれでも登録しますか？`
-    : `同じ現場・同じ日付のシートを ${sheetAtLabel(reg.at)} に登録済みです。\n\n別の内容として、追加で登録しますか？`)) return;
+  if (reg && !confirm(`${regMessage(reg)}\n\nそれでも登録しますか？`)) return;
+  const note = [h.slip ? `伝票:${h.slip}` : '', h.note].filter(Boolean).join('　');
   // 先に在庫不足をまとめて確認
   const _snap = takeSnap();
   const errs = [];
   rows.forEach(r => {
     const it = all.find(x=>x.id==r.itemId); if (!it) return;
-    const e = applyOneMove(it, h.type, r.qty, r.len, h.date, h.note);
+    const e = applyOneMove(it, h.type, r.qty, r.len, h.date, note);
     if (e) errs.push(`・${it.name}：${e}`);
   });
   if (errs.length) {
@@ -3172,7 +3227,7 @@ function registerPasteRows() {
     return;
   }
   const sheetAt = Date.now(), sheetNote = normName(h.note);
-  history.forEach(x => { if (!_snap.histIds.has(x.id)) Object.assign(x, { sheet: h.sheet, sheetAt, sheetNote }); });
+  history.forEach(x => { if (!_snap.histIds.has(x.id)) Object.assign(x, { sheet: h.sheet, sheetAt, sheetNote }, h.slip ? { slip: h.slip } : {}); });
   save();
   pushUndo(_snap, `まとめて${h.type==='in'?'入庫':'出庫'}：${rows.length}件`);
   pasteRows = []; document.getElementById('pastePreview').innerHTML = ''; document.getElementById('pasteText').value = '';
