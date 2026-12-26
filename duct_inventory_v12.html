@@ -1628,7 +1628,7 @@ function cardHTML(it, g) {
     <div class="item-icon" style="background:${g.color}22" onclick="showDetail(${it.id},${!!it.fixed})">${g.icon}</div>
     <div class="item-info" onclick="showDetail(${it.id},${!!it.fixed})">
       <div class="item-name">${it.name}${materialBadge(it.material)}</div>
-      <div class="item-meta">${_dupIds && _dupIds.has(it.id) ? '<span style="color:#eab308;font-weight:700;">⚠同名あり</span> ／ ' : ''}${it.code||'-'} ／ 最小:${it.minQty}${it.group==='spiral'||(isFlexiGroup(it.group)&&isFlexiLenMode(it))?'m':it.unit}</div>
+      <div class="item-meta">${_dupIds && _dupIds.has(it.id) ? '<span style="color:#eab308;font-weight:700;">⚠同名あり</span> ／ ' : ''}${it.code||'-'} ／ 最小:${it.minQty}${it.group==='spiral'||(isFlexiGroup(it.group)&&isFlexiLenMode(it))?'本':it.unit}</div>
     </div>
     <div class="item-right" onclick="showDetail(${it.id},${!!it.fixed})">${qtyArea}</div>
   </div>`;
@@ -4314,7 +4314,7 @@ function doExportExcel(items, dateVal) {
   const spiralItems = items.filter(it=>it.group==='spiral');
   if (spiralItems.length) {
     const spHeader = [['スパイラルダクト 在庫詳細', '', '', '', ''], [`棚卸日: ${dateVal}`,'','','',''], [],
-      ['品名','品番','2m 本数','4m 本数','半端1m 本数','合計(m)','最小在庫(m)']];
+      ['品名','品番','2m 本数','4m 本数','半端1m 本数','合計(m)','最小在庫(本)']];
     const spRows = spiralItems.map(it => {
       const ss = spiralStock[it.id]||{qty2m:0,qty4m:0,qtyHalfM:0};
       return [it.name, it.code||'', ss.qty2m||0, ss.qty4m||0, ss.qtyHalfM||0,
