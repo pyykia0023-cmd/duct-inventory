@@ -986,6 +986,11 @@ canvas.inv-chart{width:100%;border-radius:6px;}
   <div class="modal" id="detailContent"></div>
 </div>
 
+<!-- 注文リストモーダル -->
+<div class="modal-overlay" id="orderModal" onclick="closeModal('orderModal',event)">
+  <div class="modal" id="orderContent"></div>
+</div>
+
 <!-- 価格表から品目を追加モーダル -->
 <div class="modal-overlay" id="catalogModal" onclick="closeModal('catalogModal',event)">
   <div class="modal" id="catalogContent"></div>
@@ -1538,7 +1543,9 @@ function renderList() {
   let alertHTML = '';
   if (outOfStock.length) alertHTML += `<div class="alert-bar">🔴 欠品: ${outOfStock.slice(0,3).map(a=>a.name).join('、')}${outOfStock.length>3?` 他${outOfStock.length-3}件`:''}</div>`;
   if (alerts.length)     alertHTML += `<div class="alert-bar">⚠️ 在庫少: ${alerts.slice(0,3).map(a=>a.name).join('、')}${alerts.length>3?` 他${alerts.length-3}件`:''}</div>`;
-  document.getElementById('alertArea').innerHTML = backupReminderHTML() + alertHTML;
+  const nShort = outOfStock.length + alerts.length;
+  const orderBtn = allItems.length ? `<div style="padding:0 14px 10px;"><button class="btn btn-ghost" style="width:100%;border-color:var(--accent);color:var(--accent2);" onclick="showOrderModal()">🛒 注文リストを作る${nShort ? `（足りない材料 ${nShort}件）` : ''}</button></div>` : '';
+  document.getElementById('alertArea').innerHTML = backupReminderHTML() + alertHTML + orderBtn;
 
   const el = document.getElementById('itemList');
   if (!filtered.length) { el.innerHTML=`<div class="empty-state"><div class="emoji">📭</div><p>品目がありません</p></div>`; return; }
@@ -3141,6 +3148,133 @@ function copyItemListForClaude() {
   });
   const text = lines.join('\n');
   const done = () => showUndoToast(`✅ ${all.length}品目の名前をコピーしました。Claudeに貼り付けてください`, false);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+  else fallbackCopy(text, done);
+}
+// ── 注文リスト（足りない材料を注文書作成用にコピー） ──
+// 行の書式は「まとめて登録」と同じ：品名, [長さ・種類], 数量
+const ORDER_FLEXI_LENS = ['0.5','1','1.5','2','3','4','5','6','7','8','9','10'];
+let orderRows = [];
+let orderLens = {};   // 前回選んだ長さ（品目ID → 長さ）
+try { orderLens = JSON.parse(localStorage.getItem('dv3_order_len') || '{}') || {}; } catch(e) { orderLens = {}; }
+
+function orderLenOptions(it) {
+  if (it.group === 'spiral') return ['2','4'];
+  if (isFlexiGroup(it.group) && isFlexiLenMode(it)) return ORDER_FLEXI_LENS;
+  return null;
+}
+function orderDefaultLen(it) {
+  const opts = orderLenOptions(it);
+  if (!opts) return '';
+  if (opts.includes(orderLens[it.id])) return orderLens[it.id];
+  if (it.group === 'spiral') return '4';
+  // 価格表の単位：デックフレキ（DEC270）は10m、タイロンフレキ（PF）は3m
+  if (it.flexiType === 'deck') return '10';
+  if (it.flexiType === 'tairon') return '3';
+  return '';
+}
+function buildOrderRows() {
+  const order = getGroups().map(g => g.id);
+  return getAllItems().filter(it => it.qty <= 0 || it.qty < it.minQty)
+    .map(it => {
+      const never = isUnstocked(it);
+      return { it, never, use: false, len: orderDefaultLen(it),
+        qty: Math.max(1, Math.ceil((it.minQty || 0) - Math.max(0, it.qty))) };
+    })
+    .sort((a, b) => order.indexOf(a.it.group) - order.indexOf(b.it.group));
+}
+function orderUnit(it) { return orderLenOptions(it) ? '本' : (it.unit || '個'); }
+
+function orderRowHTML(r, i) {
+  const s = statusColor(r.it), opts = orderLenOptions(r.it), u = orderUnit(r.it);
+  return `<div style="padding:10px 0;border-top:1px solid var(--border);">
+    <label style="display:flex;gap:10px;align-items:center;cursor:pointer;">
+      <input type="checkbox" class="order-chk" data-i="${i}" ${r.use ? 'checked' : ''} onchange="setOrderUse(${i},this.checked)" style="width:22px;height:22px;flex-shrink:0;">
+      <span style="font-size:14px;font-weight:700;">${escHTML(nameWithMaterial(r.it))}<br>
+        <span style="font-size:11px;font-weight:400;color:var(--text2);"><span style="color:${s.color};font-weight:700;">${s.label}</span>　在庫 ${r.it.qty}${escHTML(u)} ／ 最小 ${r.it.minQty}</span></span>
+    </label>
+    <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:6px;">
+      ${opts ? `<select id="orderLen-${i}" onchange="setOrderLen(${i},this.value)" style="background:var(--surface2);border:1px solid ${r.len ? 'var(--border)' : 'var(--yellow)'};border-radius:7px;padding:8px;color:var(--text);font-size:14px;margin-right:6px;">
+        ${r.it.group === 'spiral' ? '' : '<option value="">長さを選ぶ</option>'}
+        ${opts.map(l => `<option value="${l}" ${r.len === l ? 'selected' : ''}>${l}m</option>`).join('')}</select>` : ''}
+      <button class="adj-btn" style="width:36px;height:36px;font-size:16px;" onclick="stepOrderQty(${i},-1)">−</button>
+      <input type="number" inputmode="numeric" min="1" class="adj-num" id="orderQty-${i}" value="${r.qty}" onfocus="this.select()" oninput="setOrderQty(${i},this.value)">
+      <button class="adj-btn" style="width:36px;height:36px;font-size:16px;" onclick="stepOrderQty(${i},1)">＋</button>
+      <span style="font-size:12px;color:var(--text2);min-width:22px;">${escHTML(u)}</span>
+    </div></div>`;
+}
+function showOrderModal() {
+  orderRows = buildOrderRows();
+  const html = never => {
+    let last = null;
+    return orderRows.map((r, i) => {
+      if (r.never !== never) return '';
+      const g = groupById(r.it.group), head = r.it.group !== last;
+      last = r.it.group;
+      return (head ? `<div style="font-size:12px;font-weight:700;color:var(--text2);padding:12px 0 6px;">${g.icon} ${escHTML(g.label)}</div>` : '') + orderRowHTML(r, i);
+    }).join('');
+  };
+  const nNever = orderRows.filter(r => r.never).length, nShort = orderRows.length - nNever;
+  document.getElementById('orderContent').innerHTML = `
+    <div class="modal-handle"></div>
+    <h2>🛒 注文リストを作る</h2>
+    ${orderRows.length ? `
+    <p style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:8px;">
+      注文する品目と数を確認して、コピーしてください。数は「最小在庫に戻る数」を入れてあります。</p>
+    ${nShort ? `<div style="display:flex;gap:8px;">
+      <button class="btn btn-ghost" style="flex:1;padding:8px;font-size:12px;" onclick="setAllOrder(true)">足りない材料をすべて選ぶ</button>
+      <button class="btn btn-ghost" style="flex:1;padding:8px;font-size:12px;" onclick="setAllOrder(false)">すべて外す</button></div>` : ''}
+    <div style="max-height:50vh;overflow:auto;margin:8px 0 12px;">
+      ${nShort ? html(false) : '<p style="font-size:13px;padding:10px 0;">足りない材料はありません ✅</p>'}
+      ${nNever ? `<details style="border:1px solid var(--border);border-radius:10px;margin-top:12px;padding:0 12px;">
+        <summary style="padding:12px 0;cursor:pointer;font-size:13px;font-weight:700;">まだ入庫していない品目から選ぶ（${nNever}件）</summary>${html(true)}</details>` : ''}
+    </div>
+    <button class="submit-btn" id="orderCopyBtn" onclick="copyOrderList()"></button>`
+    : '<p style="font-size:13px;color:var(--text2);margin-bottom:12px;">足りない材料はありません ✅</p>'}
+    <button class="btn btn-ghost" style="width:100%;margin-top:8px;" onclick="document.getElementById('orderModal').classList.remove('show')">閉じる</button>`;
+  updateOrderBtn();
+  document.getElementById('orderModal').classList.add('show');
+}
+function setOrderUse(i, on) {
+  orderRows[i].use = on;
+  const c = document.querySelector(`.order-chk[data-i="${i}"]`); if (c) c.checked = on;
+  updateOrderBtn();
+}
+function setAllOrder(on) { orderRows.forEach((r, i) => { if (!r.never || !on) setOrderUse(i, on); }); }
+function setOrderQty(i, v) { orderRows[i].qty = Math.max(0, Math.floor(parseFloat(v) || 0)); updateOrderBtn(); }
+function stepOrderQty(i, d) {
+  orderRows[i].qty = Math.max(1, orderRows[i].qty + d);
+  document.getElementById('orderQty-' + i).value = orderRows[i].qty;
+  setOrderUse(i, true);
+}
+function setOrderLen(i, v) {
+  const r = orderRows[i];
+  r.len = v;
+  if (v) orderLens[r.it.id] = v; else delete orderLens[r.it.id];
+  try { localStorage.setItem('dv3_order_len', JSON.stringify(orderLens)); } catch(e) {}
+  document.getElementById('orderLen-' + i).style.borderColor = v ? 'var(--border)' : 'var(--yellow)';
+  setOrderUse(i, true);
+}
+function orderPicked() { return orderRows.filter(r => r.use && r.qty > 0); }
+function updateOrderBtn() {
+  const b = document.getElementById('orderCopyBtn'); if (!b) return;
+  const n = orderPicked().length;
+  b.textContent = n ? `📋 ${n}件をコピー（注文書用）` : '注文する品目を選んでください';
+  b.disabled = !n; b.style.opacity = n ? '' : '.5';
+}
+function orderText() {
+  return [`#材料注文 ${ymd(new Date())}`].concat(orderPicked().map(r => {
+    const len = orderLenOptions(r.it) ? (r.len ? `${r.len}m` : '長さ要確認') : hasAlumiHalf(r.it) ? '定尺' : '';
+    return [nameWithMaterial(r.it), len, `${r.qty}${orderUnit(r.it)}`].filter(Boolean).join(', ');
+  })).join('\n');
+}
+function copyOrderList() {
+  const n = orderPicked().length; if (!n) return;
+  const text = orderText();
+  const done = () => {
+    document.getElementById('orderModal').classList.remove('show');
+    showUndoToast(`✅ ${n}件をコピーしました。材料注文書作成のチャットに貼り付けてください`, false);
+  };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
   else fallbackCopy(text, done);
 }
