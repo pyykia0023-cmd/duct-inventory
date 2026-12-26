@@ -363,7 +363,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
       📸 伝票・納品書の写真から自動入力
     </button>
     <button class="btn btn-ghost" style="width:100%;border-style:dashed;font-size:13px;margin-top:8px;border-color:var(--accent);color:var(--accent2);" onclick="togglePastePanel(true)">
-      📋 まとめて登録（Claudeの読み取り結果を貼り付け）
+      📋 まとめて登録（シートを選ぶ・貼り付け）
     </button>
   </div>
 
@@ -375,12 +375,14 @@ canvas.inv-chart{width:100%;border-radius:6px;}
         <button class="btn btn-ghost" style="padding:6px 10px;font-size:12px;" onclick="togglePastePanel(false)">✕ 閉じる</button>
       </div>
       <p style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">
-        伝票の写真をClaudeに送り、返ってきた登録用の文字をここに貼り付けてください。<br>
+        Claudeが作った登録用シートを選ぶか、登録用の文字を下に貼り付けてください。<br>
         登録前に、品目と数量を一覧で確認・修正できます。
       </p>
+      <input type="file" id="pasteFile" accept=".txt,.csv,text/plain,text/csv" style="display:none;" onchange="onPasteFileSelected(event)">
+      <button class="submit-btn" style="margin-bottom:10px;background:#6366f1;" onclick="document.getElementById('pasteFile').click()">📎 シートを選んで読み込む</button>
       <textarea id="pasteText" style="width:100%;min-height:150px;font-family:var(--mono);font-size:13px;" placeholder="#在庫登録 出庫 2026-12-20 現場:〇〇ビル&#10;エルボ 90° φ200 FG, 3&#10;スパイラルダクト φ150, 4m, 2&#10;アルミフレキ φ100, 半端, 1"></textarea>
       <button class="submit-btn" style="margin-top:8px;" onclick="parsePasteText()">🔍 読み込んで確認</button>
-      <div id="pastePreview" style="margin-top:12px;"></div>
+      <div id="pastePreview" style="margin-top:12px;scroll-margin-top:100px;"></div>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
         <p style="font-size:11px;color:var(--text2);line-height:1.6;margin-bottom:6px;">
           品目名の一覧をClaudeに渡しておくと、読み取りの精度が上がります（品目を増やしたときにもう一度送ってください）。
@@ -2920,7 +2922,6 @@ function setMoveType(t) {
 // ══════════════════════════════════════════════
 function togglePastePanel(show) {
   document.getElementById('pastePanel').style.display = show ? '' : 'none';
-  if (show) document.getElementById('pasteText').focus();
 }
 
 // 表記ゆれをそろえる（全角→半角、φの別表記、空白・記号）
@@ -2957,6 +2958,51 @@ function findItemByName(name) {
   return bestScore >= 0.6 ? { it: best, score: Math.min(0.99, bestScore/1.5) } : { it: null, score: 0 };
 }
 
+// 登録用シート（.txt）を選んで読み込む。登録はせず、確認画面を出すだけ
+async function onPasteFileSelected(event) {
+  const file = event.target.files[0];
+  event.target.value = ''; // 同じファイルを選び直せるように
+  if (!file) return;
+  let text;
+  try {
+    const buf = await file.arrayBuffer();
+    // Excelやメモ帳で保存し直した Shift_JIS のファイルも読めるようにする
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+    catch (e) { text = new TextDecoder('shift_jis').decode(buf); }
+  } catch (e) { alert('ファイルを読み込めませんでした。'); return; }
+  if (/^\s*\{/.test(text)) {
+    alert('これは在庫のバックアップです。登録用シートを選んでください。\n（バックアップは設定画面の「復元」で使います）');
+    return;
+  }
+  if (!/^\s*[#＃]\s*在庫登録/m.test(text)) {
+    alert('登録用シートではないようです。\n1行目が「#在庫登録」で始まるファイルを選んでください。');
+    return;
+  }
+  document.getElementById('pasteText').value = text.trim();
+  parsePasteText();
+  document.getElementById('pastePreview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// シートの中身を表す文字。同じシートの二重登録を見つけるために履歴に残す
+// （確認画面で数量を直しても、行の順番が違っても、同じシートなら同じになる）
+function sheetKey(h, rows) {
+  return [h.type, h.date, normName(h.note)].concat(
+    rows.map(r => [normName(r.name), r.len, r.qty].join(',')).sort()).join('|');
+}
+// 登録済みの履歴を探す。same: 同じシート / site: 同じ現場・日付の別シート
+// 履歴を見るので、取り消せば警告も消え、バックアップの復元にもついてくる
+function findRegisteredSheet() {
+  const same = history.filter(x => x.sheet && x.sheet === pasteHeader.sheet);
+  if (same.length) return { kind: 'same', at: same[0].sheetAt, count: same.length };
+  const note = normName(pasteHeader.note);
+  const site = note ? history.filter(x => x.sheet && x.type === pasteHeader.type && x.date === pasteHeader.date && x.sheetNote === note) : [];
+  return site.length ? { kind: 'site', at: site[0].sheetAt, count: site.length } : null;
+}
+function sheetAtLabel(at) {
+  const d = new Date(at);
+  return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+
 let pasteRows = [], pasteHeader = {};
 function parsePasteText() {
   const text = document.getElementById('pasteText').value;
@@ -2989,6 +3035,7 @@ function parsePasteText() {
     const f = findItemByName(name);
     pasteRows.push({ src: line, name, qty: qty || 1, len, itemId: f.it ? f.it.id : '', score: f.score, dup: f.dup || 0, use: !!f.it && !f.dup });
   });
+  pasteHeader.sheet = sheetKey(pasteHeader, pasteRows);
   renderPastePreview();
 }
 
@@ -3025,7 +3072,11 @@ function renderPastePreview() {
   if (!pasteRows.length) { el.innerHTML = '<div style="color:var(--text2);font-size:12px;">登録する行が見つかりません</div>'; return; }
   const all = getAllItems();
   const h = pasteHeader;
-  el.innerHTML = `
+  const reg = findRegisteredSheet();
+  const regHTML = !reg ? '' : `<div style="border:1px solid ${reg.kind==='same'?'var(--red)':'#eab308'};color:${reg.kind==='same'?'var(--red)':'#eab308'};border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px;line-height:1.6;">${reg.kind==='same'
+      ? `⚠ このシートは ${sheetAtLabel(reg.at)} に登録済みです。もう一度登録すると、在庫が二重に変わります。`
+      : `⚠ 同じ現場・同じ日付のシートを ${sheetAtLabel(reg.at)} に登録済みです（${reg.count}件）。作り直したシートなら、二重に登録しないよう確認してください。`}</div>`;
+  el.innerHTML = `${regHTML}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
       <div class="type-btn ${h.type==='in'?'active-in':''}" style="flex:1;" onclick="pasteHeader.type='in';renderPastePreview()">⬆ 入庫</div>
       <div class="type-btn ${h.type==='out'?'active-out':''}" style="flex:1;" onclick="pasteHeader.type='out';renderPastePreview()">⬇ 出庫</div>
@@ -3102,6 +3153,10 @@ function registerPasteRows() {
   const rows = pasteRows.filter(r=>r.use && r.itemId);
   if (!rows.length) { alert('登録する行がありません'); return; }
   const h = pasteHeader, all = getAllItems();
+  const reg = findRegisteredSheet();
+  if (reg && !confirm(reg.kind === 'same'
+    ? `このシートは ${sheetAtLabel(reg.at)} に登録済みです。\nもう一度登録すると、在庫が二重に変わります。\n\nそれでも登録しますか？`
+    : `同じ現場・同じ日付のシートを ${sheetAtLabel(reg.at)} に登録済みです。\n\n別の内容として、追加で登録しますか？`)) return;
   // 先に在庫不足をまとめて確認
   const _snap = takeSnap();
   const errs = [];
@@ -3116,6 +3171,8 @@ function registerPasteRows() {
     alert(`登録できませんでした（何も変更していません）\n\n${errs.join('\n')}`);
     return;
   }
+  const sheetAt = Date.now(), sheetNote = normName(h.note);
+  history.forEach(x => { if (!_snap.histIds.has(x.id)) Object.assign(x, { sheet: h.sheet, sheetAt, sheetNote }); });
   save();
   pushUndo(_snap, `まとめて${h.type==='in'?'入庫':'出庫'}：${rows.length}件`);
   pasteRows = []; document.getElementById('pastePreview').innerHTML = ''; document.getElementById('pasteText').value = '';
@@ -4949,8 +5006,10 @@ function downloadBackup(json, name) {
 }
 async function exportData() {
   const json = JSON.stringify(backupPayload(), null, 2);
-  const date = ymd(new Date()).replace(/-/g,'');
-  const name = `duct_inventory_${date}.json`;
+  // 同じ日に何度保存しても同じ名前にならないよう、時刻も付ける
+  const now = new Date();
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2,'0')).join('');
+  const name = `duct_inventory_${ymd(now).replace(/-/g,'')}_${time}.json`;
   // 共有メニュー（Googleドライブ・ファイル・LINE等）で1タップ保存。使えない端末はダウンロード。
   if (navigator.share && navigator.canShare) {
     let file = new File([json], name, { type: 'application/json' });
