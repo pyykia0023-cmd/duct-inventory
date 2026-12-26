@@ -682,7 +682,7 @@ canvas.inv-chart{width:100%;border-radius:6px;}
     </p>
     <div id="lastBackupInfo" style="font-size:12px;color:var(--text2);margin-bottom:8px;"></div>
     <button class="submit-btn" onclick="exportData()" style="background:#6366f1;">⬇ バックアップを外に保存</button>
-    <p style="font-size:11px;color:var(--text2);margin-top:6px;line-height:1.6;">共有メニューが出たら「ファイルに保存」やGoogleドライブを選んでください。</p>
+    <p style="font-size:11px;color:var(--text2);margin-top:6px;line-height:1.6;">共有メニューが出たらOneDriveやGoogleドライブ、「ファイルに保存」を選んでください。</p>
     <div style="margin-top:12px;">
       <label style="display:block;font-size:11px;color:var(--text2);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">📂 バックアップから復元（インポート）</label>
       <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" style="display:none;" onchange="importData(event)">
@@ -4954,8 +4954,10 @@ async function exportData() {
   // 共有メニュー（Googleドライブ・ファイル・LINE等）で1タップ保存。使えない端末はダウンロード。
   if (navigator.share && navigator.canShare) {
     let file = new File([json], name, { type: 'application/json' });
-    // Androidは .json を共有できないことがあるので、その時は .txt で共有（復元はどちらでもOK）
-    if (!navigator.canShare({ files: [file] })) file = new File([json], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
+    // AndroidのChromeは .json の共有を拒否する（canShare は true を返すので事前に判定できない）。
+    // 最初から .txt で共有する（復元はどちらでもOK）。「PC版サイト」表示中は Linux と名乗るので両方見る。
+    const needsTxt = /Android|Linux/i.test(navigator.userAgent);
+    if (needsTxt || !navigator.canShare({ files: [file] })) file = new File([json], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
     if (navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: 'ダクト在庫バックアップ' });
